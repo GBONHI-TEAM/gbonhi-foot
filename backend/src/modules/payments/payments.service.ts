@@ -19,6 +19,7 @@ import { CheckoutMethodDto } from './dto/checkout-method.dto';
 import { createLeagueRegistrationReceiptPdf, createReservationReceiptPdf } from './receipt-pdf';
 import { NotificationsService } from '../notifications/notifications.service';
 import { WaveService, WaveCheckoutSession } from './wave.service';
+import { JekoService, JekoTransactionWebhook } from './jeko.service';
 
 @Injectable()
 export class PaymentsService {
@@ -30,6 +31,7 @@ export class PaymentsService {
     private readonly reservations: ReservationsService,
     private readonly notifications: NotificationsService,
     private readonly wave: WaveService,
+    private readonly jeko: JekoService,
   ) {}
 
   /**
@@ -561,6 +563,378 @@ export class PaymentsService {
       })),
     });
     return { registration, payment, leagueName: league.name, teamName: team.name, teamId: team.id };
+  }
+
+  // ─── Paiement Jèko (Partner API, type redirect) ──────────────────────────
+  /** Diagnostic de la config Jèko (booléens, sans secret). */
+  jekoStatus() {
+    return this.jeko.diagnostics();
+  }
+
+  /**
+   * État d'un intent Jèko (l'app sonde la confirmation après paiement).
+   * Si le webhook n'est pas encore arrivé, on interroge Jèko : un échec de
+   * paiement n'envoie aucun webhook, c'est le seul moyen de le détecter.
+   */
+  async getJekoIntentStatus(id: string, user: UserPayload) {
+    const intent = await this.prisma.paymentIntent.findFirst({
+      where: { id, user_id: user.id },
+      select: { id: true, status: true, mode: true, reference: true, provider: true, provider_session_id: true, provider_transaction_id: true, payment_method: true },
+    });
+    if (!intent) throw new NotFoundException('Suivi de paiement introuvable');
+    if (intent.status === 'pending' && intent.provider === 'jeko' && intent.provider_session_id && this.jeko.configured) {
+      try {
+        const request = await this.jeko.getPaymentRequest(intent.provider_session_id);
+        if (request.status === 'success') {
+          await this.finalizeJekoIntent(intent.id, intent.mode, intent.reference, user.id, {
+            transactionId: intent.provider_transaction_id ?? request.id,
+            paymentRequestId: request.id,
+            paymentMethod: intent.payment_method ?? request.paymentMethod,
+          });
+        } else if (request.status === 'error') {
+          await this.markIntent(intent.id, 'cancelled', intent.provider_transaction_id);
+        }
+      } catch (e) {
+        this.logger.warn(`Sondage Jèko échoué (${intent.id}) : ${e instanceof Error ? e.message : e}`);
+      }
+      return this.prisma.paymentIntent.findUnique({
+        where: { id: intent.id },
+        select: { id: true, status: true, mode: true, reference: true, provider_transaction_id: true },
+      });
+    }
+    return intent;
+  }
+
+  /**
+   * Crée une demande de paiement Jèko pour une réservation en attente et
+   * renvoie la `redirectUrl` à ouvrir. La réservation reste `pending`
+   * jusqu'à réception du webhook TRANSACTION_COMPLETED (ou sondage).
+   */
+  async createJekoReservationCheckout(reservationId: string, dto: CheckoutMethodDto, user: UserPayload) {
+    if (!this.jeko.configured) {
+      throw new ServiceUnavailableException('Le paiement Jèko n’est pas encore configuré.');
+    }
+    const method = await this.resolveEnabledMethod(dto?.payment_method ?? 'wave');
+    if (method === 'cash') {
+      throw new BadRequestException('Les espèces ne passent pas par Jèko.');
+    }
+    await this.reservations.releaseExpiredPendingReservations(user.id, true);
+    const reservation = await this.prisma.reservation.findFirst({
+      where: { id: reservationId, user_id: user.id, status: 'pending' },
+      select: { id: true, total_price: true },
+    });
+    if (!reservation) {
+      throw new NotFoundException('Cette réservation n’est plus disponible dans ton panier.');
+    }
+    if (!reservation.total_price || reservation.total_price <= 0) {
+      throw new BadRequestException('Montant de réservation invalide.');
+    }
+
+    // L'intent sert de référence stable partagée avec Jèko (reference).
+    const intent = await this.prisma.paymentIntent.create({
+      data: {
+        user_id: user.id,
+        mode: 'reservation',
+        amount: reservation.total_price,
+        payment_method: method,
+        reference: reservation.id,
+        status: 'pending',
+        provider: 'jeko',
+      },
+      select: { id: true },
+    });
+
+    const successUrl = this.buildReturnUrl(this.jeko.successUrl, { intent: intent.id, status: 'success' });
+    const errorUrl = this.buildReturnUrl(this.jeko.errorUrl, { intent: intent.id, status: 'error' });
+
+    const request = await this.jeko.createPaymentRequest({
+      amount: reservation.total_price,
+      reference: intent.id,
+      paymentMethod: method,
+      successUrl,
+      errorUrl,
+    });
+    if (!request.redirectUrl) {
+      throw new ServiceUnavailableException('Jèko n’a pas renvoyé d’URL de paiement.');
+    }
+
+    await this.prisma.paymentIntent.update({
+      where: { id: intent.id },
+      data: {
+        provider_session_id: request.id,
+        checkout_url: request.redirectUrl,
+        updated_at: new Date(),
+      },
+    });
+
+    return {
+      intent_id: intent.id,
+      reservation_id: reservation.id,
+      checkout_url: request.redirectUrl,
+      session_id: request.id,
+      amount: reservation.total_price,
+    };
+  }
+
+  /**
+   * Crée une demande de paiement Jèko pour une INSCRIPTION EN LIGUE.
+   * On pré-valide (sans écrire) pour échouer vite ; l'inscription réelle est
+   * créée au webhook (ou au sondage).
+   */
+  async createJekoLeagueCheckout(leagueId: string, dto: CreateLeagueCheckoutDto, user: UserPayload) {
+    if (!this.jeko.configured) {
+      throw new ServiceUnavailableException('Le paiement Jèko n’est pas encore configuré.');
+    }
+    const method = await this.resolveEnabledMethod(dto.payment_method ?? 'wave');
+    if (method === 'cash') {
+      throw new BadRequestException('Les espèces ne passent pas par Jèko.');
+    }
+
+    const { league, team } = await this.prisma.$transaction(async (tx) => {
+      const [league, team] = await Promise.all([
+        tx.tournament.findUnique({ where: { id: leagueId } }),
+        tx.team.findUnique({ where: { id: dto.team_id } }),
+      ]);
+      if (!league) throw new NotFoundException('Ligue introuvable');
+      if (!team) throw new NotFoundException('Équipe introuvable');
+      if (league.status !== 'INSCRIPTIONS_OUVERTES') throw new ConflictException('Les inscriptions ne sont pas ouvertes.');
+      if (!team.home_terrain_id) {
+        throw new ConflictException('L’équipe doit avoir un terrain domicile pour s’inscrire à une ligue.');
+      }
+      await this.assertTeamRegistrationAuthority(tx, team.id, team.coach_id, user);
+      const activeMembers = await tx.teamMember.count({ where: { team_id: team.id, status: 'active' } });
+      if (activeMembers === 0) throw new ConflictException('L’équipe doit compter au moins un membre actif pour s’inscrire.');
+      const existing = await tx.tournamentTeam.findUnique({
+        where: { tournament_id_team_id: { tournament_id: leagueId, team_id: team.id } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('L’équipe est déjà inscrite à cette ligue.');
+      const total = await tx.tournamentTeam.count({ where: { tournament_id: leagueId } });
+      if (total >= league.max_teams) throw new ConflictException('La ligue a atteint le nombre maximum d’équipes.');
+      return { league, team };
+    });
+
+    const intent = await this.prisma.paymentIntent.create({
+      data: {
+        user_id: user.id,
+        mode: 'leagues',
+        amount: league.registration_fee,
+        payment_method: method,
+        context: `${league.name} — ${team.name}`,
+        reference: `${leagueId}:${team.id}`,
+        status: 'pending',
+        provider: 'jeko',
+      },
+      select: { id: true },
+    });
+
+    const successUrl = this.buildReturnUrl(this.jeko.successUrl, { intent: intent.id, status: 'success' });
+    const errorUrl = this.buildReturnUrl(this.jeko.errorUrl, { intent: intent.id, status: 'error' });
+
+    const request = await this.jeko.createPaymentRequest({
+      amount: league.registration_fee,
+      reference: intent.id,
+      paymentMethod: method,
+      successUrl,
+      errorUrl,
+    });
+    if (!request.redirectUrl) {
+      throw new ServiceUnavailableException('Jèko n’a pas renvoyé d’URL de paiement.');
+    }
+
+    await this.prisma.paymentIntent.update({
+      where: { id: intent.id },
+      data: {
+        provider_session_id: request.id,
+        checkout_url: request.redirectUrl,
+        updated_at: new Date(),
+      },
+    });
+
+    return {
+      intent_id: intent.id,
+      league_id: leagueId,
+      team_id: team.id,
+      checkout_url: request.redirectUrl,
+      session_id: request.id,
+      amount: league.registration_fee,
+    };
+  }
+
+  /**
+   * Webhook Jèko : vérifie la signature HMAC-SHA256 (corps BRUT) puis
+   * finalise le paiement sur TRANSACTION_COMPLETED (encaissement réussi).
+   * Idempotent : un intent déjà `validated` est simplement acquitté.
+   * Les reversements (transfer) et les autres événements sont acquittés
+   * sans traitement.
+   */
+  async handleJekoWebhook(rawBody: string, signatureHeader?: string, eventHeader?: string): Promise<{ received: true }> {
+    if (!this.jeko.verifyWebhookSignature(rawBody, signatureHeader)) {
+      throw new UnauthorizedException('Signature Jèko invalide.');
+    }
+    if (eventHeader && eventHeader !== 'TRANSACTION_COMPLETED') {
+      return { received: true }; // événement non pertinent : on acquitte
+    }
+    let tx: JekoTransactionWebhook;
+    try {
+      tx = JSON.parse(rawBody) as JekoTransactionWebhook;
+    } catch {
+      throw new BadRequestException('Corps du webhook illisible.');
+    }
+    if (tx.transactionType !== 'payment' || tx.status !== 'success') {
+      return { received: true }; // reversement ou non-abouti : on acquitte
+    }
+
+    const reference = tx.transactionDetails?.reference;
+    const paymentRequestId = tx.transactionDetails?.id;
+    const intent = reference
+      ? await this.prisma.paymentIntent.findUnique({
+          where: { id: reference },
+          select: { id: true, user_id: true, mode: true, reference: true, status: true, payment_method: true },
+        })
+      : paymentRequestId
+        ? await this.prisma.paymentIntent.findFirst({
+            where: { provider: 'jeko', provider_session_id: paymentRequestId },
+            select: { id: true, user_id: true, mode: true, reference: true, status: true, payment_method: true },
+          })
+        : null;
+    if (!intent) {
+      this.logger.warn(`Webhook Jèko : intent introuvable (référence ${reference ?? '—'}, demande ${paymentRequestId ?? '—'}).`);
+      return { received: true };
+    }
+    if (intent.status === 'validated') {
+      return { received: true }; // déjà finalisé (idempotence)
+    }
+
+    await this.finalizeJekoIntent(intent.id, intent.mode, intent.reference, intent.user_id, {
+      transactionId: tx.id,
+      paymentRequestId: paymentRequestId ?? null,
+      paymentMethod: intent.payment_method ?? tx.paymentMethod ?? 'wave',
+    });
+    return { received: true };
+  }
+
+  /** Finalise un intent Jèko payé, selon son mode (réservation ou ligue). */
+  private async finalizeJekoIntent(
+    intentId: string,
+    mode: string,
+    reference: string | null,
+    userId: string,
+    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+  ) {
+    if (mode === 'reservation' && reference) {
+      await this.finalizeReservationFromJeko(intentId, reference, userId, paid);
+    } else if (mode === 'leagues' && reference) {
+      await this.finalizeLeagueFromJeko(intentId, reference, userId, paid);
+    } else {
+      this.logger.warn(`Jèko : mode non géré pour finalisation (${mode}).`);
+      await this.markIntent(intentId, 'validated', paid.transactionId);
+    }
+  }
+
+  /** Finalise une réservation payée par Jèko (confirmée + paiement accepté). */
+  private async finalizeReservationFromJeko(
+    intentId: string,
+    reservationId: string,
+    userId: string,
+    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+  ) {
+    const reservation = await this.prisma.reservation.findFirst({
+      where: { id: reservationId, user_id: userId },
+      select: { id: true, total_price: true },
+    });
+    if (!reservation) {
+      this.logger.warn(`Jèko : réservation introuvable (${reservationId}).`);
+      await this.markIntent(intentId, 'validated', paid.transactionId);
+      return;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const confirmed = await tx.reservation.updateMany({
+        where: { id: reservation.id, user_id: userId, status: 'pending' },
+        data: { status: 'confirmed' },
+      });
+      // Déjà confirmée avec un paiement existant → on évite un doublon.
+      if (confirmed.count === 0) {
+        const existing = await tx.payment.findFirst({ where: { reservation_id: reservation.id }, select: { id: true } });
+        if (existing) return;
+      }
+      await tx.payment.create({
+        data: {
+          reservation_id: reservation.id,
+          user_id: userId,
+          transaction_id: paid.transactionId,
+          amount: reservation.total_price,
+          status: 'accepted',
+          payment_method: paid.paymentMethod,
+          cinetpay_data: { provider: 'jeko', payment_request_id: paid.paymentRequestId, validated_at: new Date().toISOString() },
+        },
+      });
+    });
+    await this.markIntent(intentId, 'validated', paid.transactionId);
+  }
+
+  /**
+   * Finalise une inscription en ligue payée par Jèko. Idempotent (équipe déjà
+   * inscrite → on acquitte). Si l'inscription est devenue impossible après
+   * paiement (place prise, conflit…), l'intent est annulé et l'erreur
+   * journalisée pour un remboursement manuel via le Cockpit Jèko.
+   */
+  private async finalizeLeagueFromJeko(
+    intentId: string,
+    reference: string,
+    userId: string,
+    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+  ) {
+    const [leagueId, teamId] = reference.split(':');
+    if (!leagueId || !teamId) {
+      this.logger.warn(`Jèko : référence ligue invalide (${reference}).`);
+      await this.markIntent(intentId, 'validated', paid.transactionId);
+      return;
+    }
+    // Idempotence : si l'équipe est déjà inscrite, rien à refaire.
+    const already = await this.prisma.tournamentTeam.findUnique({
+      where: { tournament_id_team_id: { tournament_id: leagueId, team_id: teamId } },
+      select: { id: true },
+    });
+    if (already) {
+      await this.markIntent(intentId, 'validated', paid.transactionId);
+      return;
+    }
+
+    try {
+      const result = await this.prisma.$transaction((tx) =>
+        this.performLeagueRegistration(tx, {
+          leagueId,
+          teamId,
+          userId,
+          method: paid.paymentMethod,
+          transactionIdPrefix: 'JEKO-LIG',
+          providerData: { provider: 'jeko', payment_request_id: paid.paymentRequestId, transaction_id: paid.transactionId, validated_at: new Date().toISOString() },
+          skipAuthority: true, // déjà vérifiée à la création du checkout
+        }),
+      );
+      const members = await this.prisma.teamMember.findMany({
+        where: { team_id: result.teamId, status: 'active' },
+        select: { user_id: true },
+      });
+      await this.notifications.notify(
+        members.map((member) => member.user_id),
+        {
+          type: 'league_registration',
+          title: 'Inscription confirmée',
+          body: `${result.teamName} est inscrite à ${result.leagueName}.`,
+          data: { league_id: leagueId, team_id: result.teamId },
+        },
+      );
+      await this.markIntent(intentId, 'validated', paid.transactionId);
+    } catch (e) {
+      // Inscription impossible après paiement → remboursement MANUEL via le
+      // Cockpit Jèko (aucun endpoint de remboursement vérifié dans la doc).
+      this.logger.error(
+        `Inscription ligue impossible après paiement Jèko (${reference}, transaction ${paid.transactionId}) : ${e instanceof Error ? e.message : e}. Remboursement manuel requis.`,
+      );
+      await this.markIntent(intentId, 'cancelled', paid.transactionId);
+    }
   }
 
   // ─── Moyens de paiement (config) ─────────────────────────────────────────

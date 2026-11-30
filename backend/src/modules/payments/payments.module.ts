@@ -5,11 +5,12 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { WaveService } from './wave.service';
+import { JekoService } from './jeko.service';
 
 @Module({
   imports: [AuthModule, ReservationsModule, NotificationsModule],
   controllers: [PaymentsController],
-  providers: [PaymentsService, WaveService],
+  providers: [PaymentsService, WaveService, JekoService],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}
