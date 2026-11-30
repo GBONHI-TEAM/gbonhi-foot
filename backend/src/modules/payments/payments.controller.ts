@@ -94,6 +94,55 @@ export class PaymentsController {
     return this.payments.getWaveIntentStatus(id, user);
   }
 
+  // ── Paiement Jèko (Partner API) ──
+  /** Crée une demande de paiement Jèko pour une réservation en attente. */
+  @UseGuards(SupabaseAuthGuard)
+  @Post('jeko/reservations/:id/checkout')
+  createJekoReservationCheckout(
+    @Param('id') id: string,
+    @Body() dto: CheckoutMethodDto,
+    @CurrentUser() user: UserPayload,
+  ) {
+    return this.payments.createJekoReservationCheckout(id, dto, user);
+  }
+
+  /** Crée une demande de paiement Jèko pour une inscription en ligue. */
+  @UseGuards(SupabaseAuthGuard)
+  @Post('jeko/leagues/:id/checkout')
+  createJekoLeagueCheckout(
+    @Param('id') id: string,
+    @Body() dto: CreateLeagueCheckoutDto,
+    @CurrentUser() user: UserPayload,
+  ) {
+    return this.payments.createJekoLeagueCheckout(id, dto, user);
+  }
+
+  /** Webhook Jèko (PUBLIC). La signature est vérifiée sur le corps BRUT. */
+  @Post('jeko/webhook')
+  jekoWebhook(
+    @Req() req: RawBodyRequest<FastifyRequest>,
+    @Headers('jeko-signature') signature?: string,
+    @Headers('jeko-event') event?: string,
+  ) {
+    const raw = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body ?? {});
+    return this.payments.handleJekoWebhook(raw, signature, event);
+  }
+
+  /** État de la config Jèko (back-office). */
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('jeko/status')
+  jekoStatus() {
+    return this.payments.jekoStatus();
+  }
+
+  /** État d'un intent Jèko (l'app sonde la confirmation après paiement). */
+  @UseGuards(SupabaseAuthGuard)
+  @Get('jeko/intents/:id')
+  getJekoIntent(@Param('id') id: string, @CurrentUser() user: UserPayload) {
+    return this.payments.getJekoIntentStatus(id, user);
+  }
+
   /** Moyens de paiement ACTIVÉS (app mobile). */
   @UseGuards(SupabaseAuthGuard)
   @Get('methods')
