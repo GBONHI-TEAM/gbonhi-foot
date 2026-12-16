@@ -178,11 +178,9 @@ export class JekoService {
       }
     }
     if (!res.ok) {
-      const code =
-        (data as { code?: string; error?: string } | null)?.code ??
-        (data as { error?: string } | null)?.error ??
-        `http-${res.status}`;
-      this.logger.error(`Erreur Jèko (${method} ${path}) : ${res.status} ${code}`);
+      const err = data as { id?: string; code?: string; error?: string; message?: string } | null;
+      const code = err?.code ?? err?.id ?? err?.error ?? `http-${res.status}`;
+      this.logger.error(`Erreur Jèko (${method} ${path}) : ${res.status} ${code}${err?.message ? ` — ${err.message}` : ''}`);
       throw new ServiceUnavailableException(`Paiement Jèko refusé (${code}).`);
     }
     return data as T;

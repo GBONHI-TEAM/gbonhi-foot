@@ -7,7 +7,7 @@ import { AppHeader } from '../../../components/ui/app-header';
 import { RemoteImage } from '../../../components/ui/remote-image';
 import { imageThumb } from '../../../lib/image';
 import { METHOD_META } from '../../../lib/cart-format';
-import { startJekoLeague, waitForJekoIntent } from '../../../lib/jeko-checkout';
+import { startSasPayLeague, waitForSasPayIntent } from '../../../lib/saspay-checkout';
 
 interface League {
   id: string;
@@ -88,9 +88,9 @@ export default function InscriptionLeaguePage() {
       // de la confirmation (webhook). Repli sur le paiement simulé si Jèko
       // n'est pas encore activé côté serveur.
       if (selectedMethod !== 'cash' && id) {
-        const started = await startJekoLeague(id, team.id, selectedMethod);
+        const started = await startSasPayLeague(id, team.id, selectedMethod);
         if (started) {
-          const status = await waitForJekoIntent(started.intent_id);
+          const status = await waitForSasPayIntent(started.intent_id);
           if (status === 'validated') {
             setRegistration({ team, league_payment: { id: '', amount: league?.registration_fee ?? 0, status: 'accepted', transaction_id: '' } });
             setDone(true);
