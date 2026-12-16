@@ -143,6 +143,56 @@ export class PaymentsController {
     return this.payments.getJekoIntentStatus(id, user);
   }
 
+  // ── Paiement SasPay (dépannage, checkout hébergé) ──
+  /** Crée une session de checkout SasPay pour une réservation en attente. */
+  @UseGuards(SupabaseAuthGuard)
+  @Post('saspay/reservations/:id/checkout')
+  createSasPayReservationCheckout(
+    @Param('id') id: string,
+    @Body() dto: CheckoutMethodDto,
+    @CurrentUser() user: UserPayload,
+  ) {
+    return this.payments.createSasPayReservationCheckout(id, dto, user);
+  }
+
+  /** Crée une session de checkout SasPay pour une inscription en ligue. */
+  @UseGuards(SupabaseAuthGuard)
+  @Post('saspay/leagues/:id/checkout')
+  createSasPayLeagueCheckout(
+    @Param('id') id: string,
+    @Body() dto: CreateLeagueCheckoutDto,
+    @CurrentUser() user: UserPayload,
+  ) {
+    return this.payments.createSasPayLeagueCheckout(id, dto, user);
+  }
+
+  /** Webhook SasPay (PUBLIC). La signature est vérifiée sur le corps BRUT. */
+  @Post('saspay/webhook')
+  saspayWebhook(
+    @Req() req: RawBodyRequest<FastifyRequest>,
+    @Headers('x-webhook-signature') signature?: string,
+    @Headers('x-webhook-timestamp') timestamp?: string,
+    @Headers('x-webhook-event') event?: string,
+  ) {
+    const raw = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(req.body ?? {});
+    return this.payments.handleSasPayWebhook(raw, signature, timestamp, event);
+  }
+
+  /** État de la config SasPay (back-office). */
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('saspay/status')
+  saspayStatus() {
+    return this.payments.saspayStatus();
+  }
+
+  /** État d'un intent SasPay (l'app sonde la confirmation après paiement). */
+  @UseGuards(SupabaseAuthGuard)
+  @Get('saspay/intents/:id')
+  getSasPayIntent(@Param('id') id: string, @CurrentUser() user: UserPayload) {
+    return this.payments.getSasPayIntentStatus(id, user);
+  }
+
   /** Moyens de paiement ACTIVÉS (app mobile). */
   @UseGuards(SupabaseAuthGuard)
   @Get('methods')

@@ -20,6 +20,7 @@ import { createLeagueRegistrationReceiptPdf, createReservationReceiptPdf } from 
 import { NotificationsService } from '../notifications/notifications.service';
 import { WaveService, WaveCheckoutSession } from './wave.service';
 import { JekoService, JekoTransactionWebhook } from './jeko.service';
+import { SasPayService, SasPayWebhookEvent } from './saspay.service';
 
 @Injectable()
 export class PaymentsService {
@@ -32,6 +33,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly wave: WaveService,
     private readonly jeko: JekoService,
+    private readonly saspay: SasPayService,
   ) {}
 
   /**
@@ -586,10 +588,12 @@ export class PaymentsService {
       try {
         const request = await this.jeko.getPaymentRequest(intent.provider_session_id);
         if (request.status === 'success') {
-          await this.finalizeJekoIntent(intent.id, intent.mode, intent.reference, user.id, {
+          await this.finalizeProviderIntent(intent.id, intent.mode, intent.reference, user.id, {
+            provider: 'jeko',
             transactionId: intent.provider_transaction_id ?? request.id,
-            paymentRequestId: request.id,
+            providerRef: request.id,
             paymentMethod: intent.payment_method ?? request.paymentMethod,
+            transactionIdPrefix: 'JEKO-LIG',
           });
         } else if (request.status === 'error') {
           await this.markIntent(intent.id, 'cancelled', intent.provider_transaction_id);
@@ -806,45 +810,306 @@ export class PaymentsService {
       return { received: true }; // déjà finalisé (idempotence)
     }
 
-    await this.finalizeJekoIntent(intent.id, intent.mode, intent.reference, intent.user_id, {
+    await this.finalizeProviderIntent(intent.id, intent.mode, intent.reference, intent.user_id, {
+      provider: 'jeko',
       transactionId: tx.id,
-      paymentRequestId: paymentRequestId ?? null,
+      providerRef: paymentRequestId ?? null,
       paymentMethod: intent.payment_method ?? tx.paymentMethod ?? 'wave',
+      transactionIdPrefix: 'JEKO-LIG',
     });
     return { received: true };
   }
 
-  /** Finalise un intent Jèko payé, selon son mode (réservation ou ligue). */
-  private async finalizeJekoIntent(
+  // ─── Paiement SasPay (dépannage, checkout hébergé) ───────────────────────
+  /** Diagnostic de la config SasPay (booléens, sans secret). */
+  saspayStatus() {
+    return this.saspay.diagnostics();
+  }
+
+  /** Nom + email du client exigés par SasPay (profil, sinon repli propre). */
+  private async saspayCustomer(user: UserPayload): Promise<{ email: string; name: string; phone?: string }> {
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: user.id },
+      select: { full_name: true, username: true },
+    });
+    return {
+      email: user.email ?? 'client@gbonhifoot.com',
+      name: profile?.full_name ?? profile?.username ?? 'Client GBONHI FOOT',
+      phone: user.phone,
+    };
+  }
+
+  /**
+   * Crée une session de checkout SasPay pour une réservation en attente et
+   * renvoie la `checkout_url` à ouvrir. Le client choisit son opérateur sur
+   * la page SasPay ; `payment_method` ne sert qu'à tracer le choix initial.
+   */
+  async createSasPayReservationCheckout(reservationId: string, dto: CheckoutMethodDto, user: UserPayload) {
+    if (!this.saspay.configured) {
+      throw new ServiceUnavailableException('Le paiement SasPay n’est pas encore configuré.');
+    }
+    const method = await this.resolveEnabledMethod(dto?.payment_method ?? 'wave');
+    if (method === 'cash') {
+      throw new BadRequestException('Les espèces ne passent pas par SasPay.');
+    }
+    await this.reservations.releaseExpiredPendingReservations(user.id, true);
+    const reservation = await this.prisma.reservation.findFirst({
+      where: { id: reservationId, user_id: user.id, status: 'pending' },
+      select: { id: true, total_price: true },
+    });
+    if (!reservation) {
+      throw new NotFoundException('Cette réservation n’est plus disponible dans ton panier.');
+    }
+    if (!reservation.total_price || reservation.total_price < 200) {
+      throw new BadRequestException('Montant de réservation invalide (minimum SasPay : 200 FCFA).');
+    }
+
+    const intent = await this.prisma.paymentIntent.create({
+      data: {
+        user_id: user.id,
+        mode: 'reservation',
+        amount: reservation.total_price,
+        payment_method: method,
+        reference: reservation.id,
+        status: 'pending',
+        provider: 'saspay',
+      },
+      select: { id: true },
+    });
+
+    const customer = await this.saspayCustomer(user);
+    const session = await this.saspay.createCheckoutSession({
+      amount: reservation.total_price,
+      customerEmail: customer.email,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      description: `GBONHI FOOT — réservation de terrain (${intent.id})`,
+      returnUrl: this.buildReturnUrl(this.saspay.returnUrl, { intent: intent.id, status: 'success' }),
+      metadata: { intent_id: intent.id, mode: 'reservation' },
+    });
+    if (!session.checkout_url) {
+      throw new ServiceUnavailableException('SasPay n’a pas renvoyé d’URL de paiement.');
+    }
+
+    await this.prisma.paymentIntent.update({
+      where: { id: intent.id },
+      data: { provider_session_id: session.id, checkout_url: session.checkout_url, updated_at: new Date() },
+    });
+
+    return {
+      intent_id: intent.id,
+      reservation_id: reservation.id,
+      checkout_url: session.checkout_url,
+      session_id: session.id,
+      amount: reservation.total_price,
+    };
+  }
+
+  /** Crée une session de checkout SasPay pour une INSCRIPTION EN LIGUE. */
+  async createSasPayLeagueCheckout(leagueId: string, dto: CreateLeagueCheckoutDto, user: UserPayload) {
+    if (!this.saspay.configured) {
+      throw new ServiceUnavailableException('Le paiement SasPay n’est pas encore configuré.');
+    }
+    const method = await this.resolveEnabledMethod(dto.payment_method ?? 'wave');
+    if (method === 'cash') {
+      throw new BadRequestException('Les espèces ne passent pas par SasPay.');
+    }
+
+    const { league, team } = await this.prisma.$transaction(async (tx) => {
+      const [league, team] = await Promise.all([
+        tx.tournament.findUnique({ where: { id: leagueId } }),
+        tx.team.findUnique({ where: { id: dto.team_id } }),
+      ]);
+      if (!league) throw new NotFoundException('Ligue introuvable');
+      if (!team) throw new NotFoundException('Équipe introuvable');
+      if (league.status !== 'INSCRIPTIONS_OUVERTES') throw new ConflictException('Les inscriptions ne sont pas ouvertes.');
+      if (!team.home_terrain_id) {
+        throw new ConflictException('L’équipe doit avoir un terrain domicile pour s’inscrire à une ligue.');
+      }
+      await this.assertTeamRegistrationAuthority(tx, team.id, team.coach_id, user);
+      const activeMembers = await tx.teamMember.count({ where: { team_id: team.id, status: 'active' } });
+      if (activeMembers === 0) throw new ConflictException('L’équipe doit compter au moins un membre actif pour s’inscrire.');
+      const existing = await tx.tournamentTeam.findUnique({
+        where: { tournament_id_team_id: { tournament_id: leagueId, team_id: team.id } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictException('L’équipe est déjà inscrite à cette ligue.');
+      const total = await tx.tournamentTeam.count({ where: { tournament_id: leagueId } });
+      if (total >= league.max_teams) throw new ConflictException('La ligue a atteint le nombre maximum d’équipes.');
+      return { league, team };
+    });
+
+    if (!league.registration_fee || league.registration_fee < 200) {
+      throw new BadRequestException('Montant d’inscription invalide (minimum SasPay : 200 FCFA).');
+    }
+
+    const intent = await this.prisma.paymentIntent.create({
+      data: {
+        user_id: user.id,
+        mode: 'leagues',
+        amount: league.registration_fee,
+        payment_method: method,
+        context: `${league.name} — ${team.name}`,
+        reference: `${leagueId}:${team.id}`,
+        status: 'pending',
+        provider: 'saspay',
+      },
+      select: { id: true },
+    });
+
+    const customer = await this.saspayCustomer(user);
+    const session = await this.saspay.createCheckoutSession({
+      amount: league.registration_fee,
+      customerEmail: customer.email,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      description: `GBONHI FOOT — inscription ${league.name} (${team.name})`,
+      returnUrl: this.buildReturnUrl(this.saspay.returnUrl, { intent: intent.id, status: 'success' }),
+      metadata: { intent_id: intent.id, mode: 'leagues' },
+    });
+    if (!session.checkout_url) {
+      throw new ServiceUnavailableException('SasPay n’a pas renvoyé d’URL de paiement.');
+    }
+
+    await this.prisma.paymentIntent.update({
+      where: { id: intent.id },
+      data: { provider_session_id: session.id, checkout_url: session.checkout_url, updated_at: new Date() },
+    });
+
+    return {
+      intent_id: intent.id,
+      league_id: leagueId,
+      team_id: team.id,
+      checkout_url: session.checkout_url,
+      session_id: session.id,
+      amount: league.registration_fee,
+    };
+  }
+
+  /**
+   * État d'un intent SasPay (l'app sonde la confirmation après paiement).
+   * On interroge la session SasPay : c'est la source de vérité, le webhook
+   * n'est qu'un accélérateur.
+   */
+  async getSasPayIntentStatus(id: string, user: UserPayload) {
+    const intent = await this.prisma.paymentIntent.findFirst({
+      where: { id, user_id: user.id },
+      select: { id: true, status: true, mode: true, reference: true, provider: true, provider_session_id: true, provider_transaction_id: true, payment_method: true },
+    });
+    if (!intent) throw new NotFoundException('Suivi de paiement introuvable');
+    if (intent.status === 'pending' && intent.provider === 'saspay' && intent.provider_session_id && this.saspay.configured) {
+      await this.syncSasPayIntent(intent);
+      return this.prisma.paymentIntent.findUnique({
+        where: { id: intent.id },
+        select: { id: true, status: true, mode: true, reference: true, provider_transaction_id: true },
+      });
+    }
+    return intent;
+  }
+
+  /** Synchronise un intent SasPay en attente avec le statut de sa session. */
+  private async syncSasPayIntent(intent: {
+    id: string;
+    user_id?: string;
+    mode: string;
+    reference: string | null;
+    provider_session_id: string | null;
+    provider_transaction_id: string | null;
+    payment_method: string | null;
+  }): Promise<void> {
+    if (!intent.provider_session_id) return;
+    try {
+      const session = await this.saspay.getCheckoutSessionStatus(intent.provider_session_id);
+      const sessionStatus = (session.status ?? '').toUpperCase();
+      const txStatus = (session.transaction_status ?? '').toUpperCase();
+      if (sessionStatus === 'PAID' || txStatus === 'SUCCESS') {
+        const owner = intent.user_id
+          ? { id: intent.user_id }
+          : await this.prisma.paymentIntent.findUnique({ where: { id: intent.id }, select: { user_id: true } }).then((r) => ({ id: r?.user_id ?? '' }));
+        await this.finalizeProviderIntent(intent.id, intent.mode, intent.reference, owner.id, {
+          provider: 'saspay',
+          transactionId: session.transaction_id ?? intent.provider_transaction_id ?? session.id,
+          providerRef: session.id,
+          paymentMethod: intent.payment_method ?? 'wave',
+          transactionIdPrefix: 'SASPAY-LIG',
+        });
+      } else if (['FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED'].includes(sessionStatus) || ['FAILED', 'CANCELLED', 'CANCELED'].includes(txStatus)) {
+        await this.markIntent(intent.id, 'cancelled', session.transaction_id ?? intent.provider_transaction_id);
+      }
+    } catch (e) {
+      this.logger.warn(`Sondage SasPay échoué (${intent.id}) : ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
+  /**
+   * Webhook SasPay : vérifie la signature (HMAC sur « timestamp.corps brut »)
+   * puis synchronise les intents SasPay en attente. Le payload ne contient
+   * pas l'id de session : on re-sonde les sessions récentes, la session
+   * reste la source de vérité. Idempotent.
+   */
+  async handleSasPayWebhook(
+    rawBody: string,
+    signatureHeader?: string,
+    timestampHeader?: string,
+    eventHeader?: string,
+  ): Promise<{ received: true }> {
+    if (!this.saspay.verifyWebhookSignature(rawBody, signatureHeader, timestampHeader)) {
+      throw new UnauthorizedException('Signature SasPay invalide.');
+    }
+    let payload: SasPayWebhookEvent;
+    try {
+      payload = JSON.parse(rawBody) as SasPayWebhookEvent;
+    } catch {
+      throw new BadRequestException('Corps du webhook illisible.');
+    }
+    const event = payload.event ?? eventHeader ?? '';
+    if (!['transaction.success', 'transaction.failed', 'transaction.cancelled'].includes(event)) {
+      return { received: true }; // événement non pertinent : on acquitte
+    }
+    const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    const pending = await this.prisma.paymentIntent.findMany({
+      where: { provider: 'saspay', status: 'pending', created_at: { gte: since } },
+      select: { id: true, user_id: true, mode: true, reference: true, provider_session_id: true, provider_transaction_id: true, payment_method: true },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+    });
+    for (const intent of pending) {
+      await this.syncSasPayIntent(intent);
+    }
+    return { received: true };
+  }
+
+  /** Finalise un intent payé (Jèko, SasPay…), selon son mode (réservation ou ligue). */
+  private async finalizeProviderIntent(
     intentId: string,
     mode: string,
     reference: string | null,
     userId: string,
-    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+    paid: { provider: string; transactionId: string; providerRef: string | null; paymentMethod: string; transactionIdPrefix: string },
   ) {
     if (mode === 'reservation' && reference) {
-      await this.finalizeReservationFromJeko(intentId, reference, userId, paid);
+      await this.finalizeReservationFromProvider(intentId, reference, userId, paid);
     } else if (mode === 'leagues' && reference) {
-      await this.finalizeLeagueFromJeko(intentId, reference, userId, paid);
+      await this.finalizeLeagueFromProvider(intentId, reference, userId, paid);
     } else {
-      this.logger.warn(`Jèko : mode non géré pour finalisation (${mode}).`);
+      this.logger.warn(`Paiement ${paid.provider} : mode non géré pour finalisation (${mode}).`);
       await this.markIntent(intentId, 'validated', paid.transactionId);
     }
   }
 
-  /** Finalise une réservation payée par Jèko (confirmée + paiement accepté). */
-  private async finalizeReservationFromJeko(
+  /** Finalise une réservation payée via un prestataire (confirmée + paiement accepté). */
+  private async finalizeReservationFromProvider(
     intentId: string,
     reservationId: string,
     userId: string,
-    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+    paid: { provider: string; transactionId: string; providerRef: string | null; paymentMethod: string; transactionIdPrefix: string },
   ) {
     const reservation = await this.prisma.reservation.findFirst({
       where: { id: reservationId, user_id: userId },
       select: { id: true, total_price: true },
     });
     if (!reservation) {
-      this.logger.warn(`Jèko : réservation introuvable (${reservationId}).`);
+      this.logger.warn(`Paiement ${paid.provider} : réservation introuvable (${reservationId}).`);
       await this.markIntent(intentId, 'validated', paid.transactionId);
       return;
     }
@@ -866,7 +1131,7 @@ export class PaymentsService {
           amount: reservation.total_price,
           status: 'accepted',
           payment_method: paid.paymentMethod,
-          cinetpay_data: { provider: 'jeko', payment_request_id: paid.paymentRequestId, validated_at: new Date().toISOString() },
+          cinetpay_data: { provider: paid.provider, payment_request_id: paid.providerRef, validated_at: new Date().toISOString() },
         },
       });
     });
@@ -874,20 +1139,20 @@ export class PaymentsService {
   }
 
   /**
-   * Finalise une inscription en ligue payée par Jèko. Idempotent (équipe déjà
+   * Finalise une inscription en ligue payée via un prestataire. Idempotent (équipe déjà
    * inscrite → on acquitte). Si l'inscription est devenue impossible après
    * paiement (place prise, conflit…), l'intent est annulé et l'erreur
-   * journalisée pour un remboursement manuel via le Cockpit Jèko.
+   * journalisée pour un remboursement manuel via le tableau de bord du prestataire.
    */
-  private async finalizeLeagueFromJeko(
+  private async finalizeLeagueFromProvider(
     intentId: string,
     reference: string,
     userId: string,
-    paid: { transactionId: string; paymentRequestId: string | null; paymentMethod: string },
+    paid: { provider: string; transactionId: string; providerRef: string | null; paymentMethod: string; transactionIdPrefix: string },
   ) {
     const [leagueId, teamId] = reference.split(':');
     if (!leagueId || !teamId) {
-      this.logger.warn(`Jèko : référence ligue invalide (${reference}).`);
+      this.logger.warn(`Paiement ${paid.provider} : référence ligue invalide (${reference}).`);
       await this.markIntent(intentId, 'validated', paid.transactionId);
       return;
     }
@@ -908,8 +1173,8 @@ export class PaymentsService {
           teamId,
           userId,
           method: paid.paymentMethod,
-          transactionIdPrefix: 'JEKO-LIG',
-          providerData: { provider: 'jeko', payment_request_id: paid.paymentRequestId, transaction_id: paid.transactionId, validated_at: new Date().toISOString() },
+          transactionIdPrefix: paid.transactionIdPrefix,
+          providerData: { provider: paid.provider, payment_request_id: paid.providerRef, transaction_id: paid.transactionId, validated_at: new Date().toISOString() },
           skipAuthority: true, // déjà vérifiée à la création du checkout
         }),
       );
@@ -929,9 +1194,9 @@ export class PaymentsService {
       await this.markIntent(intentId, 'validated', paid.transactionId);
     } catch (e) {
       // Inscription impossible après paiement → remboursement MANUEL via le
-      // Cockpit Jèko (aucun endpoint de remboursement vérifié dans la doc).
+      // tableau de bord du prestataire (aucun remboursement automatique).
       this.logger.error(
-        `Inscription ligue impossible après paiement Jèko (${reference}, transaction ${paid.transactionId}) : ${e instanceof Error ? e.message : e}. Remboursement manuel requis.`,
+        `Inscription ligue impossible après paiement ${paid.provider} (${reference}, transaction ${paid.transactionId}) : ${e instanceof Error ? e.message : e}. Remboursement manuel requis.`,
       );
       await this.markIntent(intentId, 'cancelled', paid.transactionId);
     }

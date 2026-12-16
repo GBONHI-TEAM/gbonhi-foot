@@ -7,7 +7,7 @@ import { apiClient } from '../../lib/api';
 import { formatFcfa } from '../../types/terrain';
 import { PendingReservationCart, useReservationCartStore } from '../../store/reservation-cart.store';
 import { METHOD_META, formatDate, time, timeRemaining, isReservationExpired } from '../../lib/cart-format';
-import { startJekoReservation, waitForJekoIntent } from '../../lib/jeko-checkout';
+import { startSasPayReservation, waitForSasPayIntent } from '../../lib/saspay-checkout';
 
 export default function CartPaymentScreen() {
   const router = useRouter();
@@ -159,9 +159,9 @@ export default function CartPaymentScreen() {
       // navigateur) puis attente de la confirmation (webhook). Repli sur le
       // paiement simulé si Jèko n'est pas encore activé côté serveur.
       if (selectedMethod !== 'cash') {
-        const started = await startJekoReservation(reservation.id, selectedMethod);
+        const started = await startSasPayReservation(reservation.id, selectedMethod);
         if (started) {
-          const status = await waitForJekoIntent(started.intent_id);
+          const status = await waitForSasPayIntent(started.intent_id);
           if (status === 'validated') {
             removePendingReservation(reservation.id);
             router.replace({
