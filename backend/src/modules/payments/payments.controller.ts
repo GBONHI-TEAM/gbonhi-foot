@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, Param, Patch, Post, Query, Req, RawBodyRequest, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, Patch, Post, Query, Req, RawBodyRequest, StreamableFile, UseGuards } from '@nestjs/common';
 import { FastifyRequest } from 'fastify';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
@@ -173,6 +173,7 @@ export class PaymentsController {
   }
 
   /** Webhook SasPay (PUBLIC). La signature est vérifiée sur le corps BRUT. */
+  @HttpCode(200)
   @Post('saspay/webhook')
   saspayWebhook(
     @Req() req: RawBodyRequest<FastifyRequest>,

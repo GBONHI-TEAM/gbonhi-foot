@@ -1062,7 +1062,10 @@ export class PaymentsService {
     const event = payload.event ?? eventHeader ?? '';
     // Ping de validation SasPay à la création de l'endpoint : aucun effet de
     // bord, on acquitte sans signature (le secret n'existe pas encore).
-    if (event === 'webhook.test') {
+    // Tant qu'aucun secret n'est configuré, on acquitte aussi : SasPay refuse
+    // d'enregistrer un endpoint qui ne répond pas 2xx à son test, et aucun
+    // paiement ne peut être finalisé sans secret de toute façon.
+    if (event === 'webhook.test' || !this.saspay.hasWebhookSecret) {
       return { received: true };
     }
     if (!this.saspay.verifyWebhookSignature(rawBody, signatureHeader, timestampHeader)) {
