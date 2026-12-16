@@ -567,6 +567,17 @@ export class PaymentsService {
     return { registration, payment, leagueName: league.name, teamName: team.name, teamId: team.id };
   }
 
+  /**
+   * Prestataire de paiement actif, piloté par la variable d'environnement
+   * PAYMENT_PROVIDER ('saspay' par défaut, ou 'jeko'). Permet de basculer
+   * d'un prestataire à l'autre sans nouveau build mobile : changer la
+   * variable dans Render suffit.
+   */
+  activeProvider(): { provider: 'saspay' | 'jeko' } {
+    const value = (this.config.get<string>('PAYMENT_PROVIDER') ?? '').trim().toLowerCase();
+    return { provider: value === 'jeko' ? 'jeko' : 'saspay' };
+  }
+
   // ─── Paiement Jèko (Partner API, type redirect) ──────────────────────────
   /** Diagnostic de la config Jèko (booléens, sans secret). */
   jekoStatus() {

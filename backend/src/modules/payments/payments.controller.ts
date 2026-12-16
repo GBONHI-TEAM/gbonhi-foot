@@ -200,6 +200,13 @@ export class PaymentsController {
     return this.payments.getSasPayIntentStatus(id, user);
   }
 
+  /** Prestataire de paiement actif (app mobile, basculement sans build). */
+  @UseGuards(SupabaseAuthGuard)
+  @Get('provider')
+  activeProvider() {
+    return this.payments.activeProvider();
+  }
+
   /** Moyens de paiement ACTIVÉS (app mobile). */
   @UseGuards(SupabaseAuthGuard)
   @Get('methods')
