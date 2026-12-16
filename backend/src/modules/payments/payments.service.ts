@@ -1053,9 +1053,6 @@ export class PaymentsService {
     timestampHeader?: string,
     eventHeader?: string,
   ): Promise<{ received: true }> {
-    if (!this.saspay.verifyWebhookSignature(rawBody, signatureHeader, timestampHeader)) {
-      throw new UnauthorizedException('Signature SasPay invalide.');
-    }
     let payload: SasPayWebhookEvent;
     try {
       payload = JSON.parse(rawBody) as SasPayWebhookEvent;
@@ -1063,6 +1060,14 @@ export class PaymentsService {
       throw new BadRequestException('Corps du webhook illisible.');
     }
     const event = payload.event ?? eventHeader ?? '';
+    // Ping de validation SasPay à la création de l'endpoint : aucun effet de
+    // bord, on acquitte sans signature (le secret n'existe pas encore).
+    if (event === 'webhook.test') {
+      return { received: true };
+    }
+    if (!this.saspay.verifyWebhookSignature(rawBody, signatureHeader, timestampHeader)) {
+      throw new UnauthorizedException('Signature SasPay invalide.');
+    }
     if (!['transaction.success', 'transaction.failed', 'transaction.cancelled'].includes(event)) {
       return { received: true }; // événement non pertinent : on acquitte
     }

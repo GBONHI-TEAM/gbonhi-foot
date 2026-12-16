@@ -166,6 +166,12 @@ export class PaymentsController {
     return this.payments.createSasPayLeagueCheckout(id, dto, user);
   }
 
+  /** Ping de validation SasPay (PUBLIC, aucun effet de bord). */
+  @Get('saspay/webhook')
+  saspayWebhookPing() {
+    return { ok: true };
+  }
+
   /** Webhook SasPay (PUBLIC). La signature est vérifiée sur le corps BRUT. */
   @Post('saspay/webhook')
   saspayWebhook(
