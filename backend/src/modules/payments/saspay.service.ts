@@ -78,6 +78,11 @@ export class SasPayService {
     return (this.config.get<string>('SASPAY_RETURN_URL') ?? '').trim();
   }
 
+  /** Vrai si le secret de signature du webhook est configuré. */
+  get hasWebhookSecret(): boolean {
+    return this.webhookSecret.length > 0;
+  }
+
   /** Vrai si la clé API est configurée. */
   get configured(): boolean {
     return this.apiKey.length > 0;
