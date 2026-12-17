@@ -192,6 +192,14 @@ export class SasPayService {
       this.logger.error(`Erreur SasPay (${method} ${path}) : ${res.status} ${code}${err?.message ? ` — ${err.message}` : ''}`);
       throw new ServiceUnavailableException(`Paiement SasPay refusé (${code}).`);
     }
+    // L'API SasPay enveloppe ses réponses : { success, data: { ... } }.
+    // On déballe `data` quand elle est présente (vérifié en production le
+    // 17/12/2026 : sans déballage, checkout_url ressortait undefined et le
+    // paiement basculait en simulé).
+    const envelope = data as { success?: boolean; data?: unknown } | null;
+    if (envelope && typeof envelope === 'object' && envelope.data && typeof envelope.data === 'object') {
+      return envelope.data as T;
+    }
     return data as T;
   }
 }
