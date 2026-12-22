@@ -99,7 +99,7 @@ export default function PaiementsPage() {
                 </span>
                 <div>
                   <p className="text-sm font-bold text-slate-900">{method.label}</p>
-                  <p className="text-xs text-slate-400">{method.code === 'cash' ? 'À régler sur place' : 'Mobile Money'}</p>
+                  <p className="text-xs text-slate-400">{method.code === 'cash' ? 'À régler sur place' : method.code === 'card' ? 'Carte bancaire' : 'Mobile Money'}</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -124,7 +124,7 @@ export default function PaiementsPage() {
       <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
         <Info size={15} className="mt-0.5 flex-shrink-0 text-amber-500" />
         <p className="text-xs leading-5 text-amber-700">
-          Les paiements Mobile Money sont en mode simulé. Le paiement en espèces confirme la réservation (à régler sur place au partenaire).
+          Les paiements Mobile Money sont encaissés en réel via le prestataire actif (Jèko, bascule SasPay en secours). Le paiement en espèces confirme la réservation, à régler sur place au partenaire.
         </p>
       </div>
     </>
