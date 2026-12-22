@@ -151,9 +151,9 @@ function MatchCard({ m }: { m: ApiMatch }) {
               <span className="truncate">{m.referee.full_name}</span>
             </span>
           ) : (
-            <span className="text-gray-400">Non affecté</span>
+            <span className="text-gray-400">Arbitre non affecté</span>
           )}
-          <span className="text-gray-400 whitespace-nowrap">{fmtTime(m.scheduled_at)}</span>
+          <span className="text-gray-400 whitespace-nowrap">{fmtDate(m.scheduled_at)} · {fmtTime(m.scheduled_at)}</span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <Link
