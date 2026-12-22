@@ -30,7 +30,7 @@ async function startCheckout(path: string, body: Record<string, unknown>): Promi
     await WebBrowser.openBrowserAsync(data.checkout_url);
     return data;
   } catch (error) {
-    if (isNotConfigured(error)) return null; // Jèko pas encore activé → repli
+    if (isNotConfigured(error)) throw new Error('Le paiement Mobile Money est momentanément indisponible. Réessaie dans quelques instants ou paie en espèces sur place.');
     throw error;
   }
 }

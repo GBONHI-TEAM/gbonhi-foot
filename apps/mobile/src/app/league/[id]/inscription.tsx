@@ -109,7 +109,7 @@ export default function InscriptionLeaguePage() {
       setDone(true);
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      Alert.alert('Inscription impossible', Array.isArray(msg) ? msg.join('\n') : msg ?? "Réessaie plus tard.");
+      Alert.alert('Inscription impossible', Array.isArray(msg) ? msg.join('\n') : msg ?? (e instanceof Error ? e.message : 'Réessaie plus tard.'));
     } finally {
       setSubmitting(false);
     }
@@ -171,7 +171,7 @@ export default function InscriptionLeaguePage() {
         </Text>
         <View className="w-full rounded-xl p-3 mb-5" style={{ backgroundColor: receiptAvailable ? 'rgba(74,222,128,0.10)' : 'rgba(255,184,48,0.10)', borderWidth: 1, borderColor: receiptAvailable ? 'rgba(74,222,128,0.25)' : 'rgba(255,184,48,0.25)' }}>
           <Text className="text-center text-xs" style={{ color: receiptAvailable ? '#86EFAC' : '#FFB830' }}>
-            {receiptAvailable ? '✓ Paiement simulé validé · reçu disponible' : 'Inscription historique : aucun reçu de paiement associé.'}
+            {receiptAvailable ? '✓ Paiement validé · reçu disponible' : 'Inscription historique : aucun reçu de paiement associé.'}
           </Text>
         </View>
         {receiptAvailable ? (
@@ -315,7 +315,7 @@ export default function InscriptionLeaguePage() {
             </Pressable>
 
             <Text className="text-xs mt-3 text-center" style={{ color: 'rgba(255,255,255,0.35)' }}>
-              Le paiement simulé valide l&apos;inscription pour cette phase de test. Ton équipe ne sera jamais enregistrée sans règlement confirmé.
+              Ton équipe ne sera enregistrée qu&apos;après confirmation du règlement. En espèces, le paiement se fait sur place.
             </Text>
           </>
         ) : null}
@@ -332,7 +332,7 @@ export default function InscriptionLeaguePage() {
             <ActivityIndicator color="white" />
           ) : (
             <Text className="text-white font-bold text-base">
-              {team ? 'Valider le paiement simulé' : memberTeam ? 'Voir mon équipe' : 'Créer / rejoindre une équipe'}
+              {team ? 'Valider le paiement' : memberTeam ? 'Voir mon équipe' : 'Créer / rejoindre une équipe'}
             </Text>
           )}
         </Pressable>
