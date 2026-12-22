@@ -309,7 +309,7 @@ function TerrainForm({
                 )}
                 {!editing && showNewPartner && (
                   <div className="mt-2 space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
-                    <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} className={INPUT_CLASS} placeholder="Nom du partenaire (ex. Five Arena SARL)" />
+                    <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} className={INPUT_CLASS} placeholder="Entreprise partenaire (ex. Five Arena SARL)" />
                     <input value={newPartnerOwner} onChange={(e) => setNewPartnerOwner(e.target.value)} className={INPUT_CLASS} placeholder="Nom du propriétaire" />
                     <input value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} className={INPUT_CLASS} placeholder="E-mail du propriétaire (invitation)" type="email" />
                     <button type="button" onClick={() => void createPartner()} disabled={creatingPartner} className="h-9 w-full rounded-lg bg-[#24883F] text-sm font-bold text-white disabled:opacity-50">
