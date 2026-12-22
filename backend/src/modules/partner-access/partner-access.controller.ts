@@ -7,6 +7,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
 import { CreatePartnerAccessDto } from './dto/create-partner-access.dto';
 import { CreatePartnerManagerDto } from './dto/create-partner-manager.dto';
+import { CreatePartnerDto } from './dto/create-partner.dto';
 import { UpdatePartnerAccessStatusDto } from './dto/update-partner-access-status.dto';
 import { PartnerAccessService } from './partner-access.service';
 
@@ -56,6 +57,12 @@ export class PartnerAccessController {
   @Delete('me/team/:id')
   revokeMyManager(@Param('id') id: string, @CurrentUser() user: UserPayload) {
     return this.partnerAccess.revokeManagerForOwner(id, user);
+  }
+
+  @Post('partners')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  createPartner(@Body() dto: CreatePartnerDto, @CurrentUser() actor: UserPayload) {
+    return this.partnerAccess.createPartner(dto, actor);
   }
 
   @Post()

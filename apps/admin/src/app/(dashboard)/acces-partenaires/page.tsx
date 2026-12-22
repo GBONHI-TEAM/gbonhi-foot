@@ -56,6 +56,8 @@ export default function PartnerAccessesPage() {
   const loading = accessesQ.isLoading || partnersQ.isLoading;
   const load = () => { void accessesQ.refetch(); void partnersQ.refetch(); };
   const [modalOpen, setModalOpen] = useState(false);
+  const [partnerModalOpen, setPartnerModalOpen] = useState(false);
+  const [partnerForm, setPartnerForm] = useState({ partnerName: '', fullName: '', email: '' });
   const [actionId, setActionId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -91,6 +93,24 @@ export default function PartnerAccessesPage() {
       setModalOpen(false);
       setForm((current) => ({ ...current, fullName: '', email: '', username: '', role: 'MANAGER' }));
       setNotice(result.invitationSent ? 'Invitation envoyée par e-mail. La personne choisira son mot de passe via Supabase.' : 'Accès partenaire activé pour ce compte existant.');
+      await load();
+    } catch (caught) {
+      setError(toMessage(caught));
+    }
+  }
+
+  async function submitPartner(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      const result = await apiFetch<{ invitationSent: boolean }>('/partner-accesses/partners', {
+        method: 'POST',
+        body: JSON.stringify(partnerForm),
+      });
+      setPartnerModalOpen(false);
+      setPartnerForm({ partnerName: '', fullName: '', email: '' });
+      setNotice(result.invitationSent ? 'Partenaire créé. Le propriétaire a reçu son invitation par e-mail.' : 'Partenaire créé et accès propriétaire activé pour ce compte existant.');
       await load();
     } catch (caught) {
       setError(toMessage(caught));
@@ -136,9 +156,9 @@ export default function PartnerAccessesPage() {
               <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900"><Building2 size={20} className="text-[#1E7A3A]" /> Comptes de la plateforme partenaire</h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-600">Les accès sont liés à un partenaire, jamais à un mot de passe partagé. Une révocation conserve les données et les traces d’audit.</p>
             </div>
-            <button onClick={() => { setError(''); setModalOpen(true); }} disabled={partners.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-[#1E7A3A] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><Plus size={17} /> Créer un accès</button>
+            <div className="flex gap-2"><button onClick={() => { setError(''); setPartnerModalOpen(true); }} className="inline-flex items-center gap-2 rounded-lg border border-[#1E7A3A] bg-white px-4 py-2.5 text-sm font-semibold text-[#1E7A3A]"><Plus size={17} /> Nouveau partenaire</button><button onClick={() => { setError(''); setModalOpen(true); }} disabled={partners.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-[#1E7A3A] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><Plus size={17} /> Créer un accès</button></div>
           </div>
-          {partners.length === 0 && !loading && <p className="mt-4 text-sm font-medium text-amber-700">Aucun partenaire avec terrain n’est disponible. Créez d’abord un terrain et rattachez-le à son propriétaire.</p>}
+          {partners.length === 0 && !loading && <p className="mt-4 text-sm font-medium text-amber-700">Aucun partenaire pour le moment. Créez le premier avec « Nouveau partenaire », puis rattachez-lui ses terrains.</p>}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -180,6 +200,12 @@ export default function PartnerAccessesPage() {
           </div>
         </div>
       </section>
+
+      {partnerModalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><form onSubmit={submitPartner} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h3 className="text-lg font-bold text-slate-900">Nouveau partenaire</h3><p className="mt-1 text-sm text-slate-500">Crée l'entité partenaire et l'accès de son propriétaire. Les terrains se rattachent ensuite depuis l'écran Terrains.</p></div><button type="button" onClick={() => setPartnerModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={19} /></button></div>
+        <div className="mt-5 space-y-4"><label className="block text-sm font-medium text-slate-700">Nom du partenaire<input required minLength={2} value={partnerForm.partnerName} onChange={(event) => setPartnerForm({ ...partnerForm, partnerName: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="Five Arena SARL" /></label>
+          <label className="block text-sm font-medium text-slate-700">Nom du propriétaire<input required minLength={2} value={partnerForm.fullName} onChange={(event) => setPartnerForm({ ...partnerForm, fullName: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="Kone Issa" /></label>
+          <label className="block text-sm font-medium text-slate-700">E-mail du propriétaire<input required type="email" value={partnerForm.email} onChange={(event) => setPartnerForm({ ...partnerForm, email: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="issa@partenaire.ci" /></label></div>
+        <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={() => setPartnerModalOpen(false)} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600">Annuler</button><button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#1E7A3A] px-4 py-2 text-sm font-semibold text-white"><Mail size={16} /> Créer et inviter</button></div></form></div>}
 
       {modalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"><form onSubmit={submit} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><h3 className="text-lg font-bold text-slate-900">Créer un accès partenaire</h3><p className="mt-1 text-sm text-slate-500">Un e-mail d’invitation permet de définir le mot de passe de manière sécurisée.</p></div><button type="button" onClick={() => setModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={19} /></button></div>
         <div className="mt-5 space-y-4"><label className="block text-sm font-medium text-slate-700">Partenaire<select required value={form.partnerId} onChange={(event) => setForm({ ...form, partnerId: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">{partners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name} — {partner.terrains.map((terrain) => terrain.name).join(', ')}</option>)}</select></label>

@@ -126,6 +126,12 @@ function TerrainForm({
   onSaved: () => void;
 }) {
   const editing = Boolean(terrain);
+  const [partnerOptions, setPartnerOptions] = useState<PartnerOption[]>(partners);
+  const [showNewPartner, setShowNewPartner] = useState(false);
+  const [newPartnerName, setNewPartnerName] = useState('');
+  const [newPartnerOwner, setNewPartnerOwner] = useState('');
+  const [newPartnerEmail, setNewPartnerEmail] = useState('');
+  const [creatingPartner, setCreatingPartner] = useState(false);
   const [name, setName] = useState(terrain?.name ?? '');
   const [partnerId, setPartnerId] = useState(terrain?.partner_id ?? partners[0]?.id ?? '');
   const [surface, setSurface] = useState(terrain?.surface?.trim() || 'artificial');
@@ -149,6 +155,29 @@ function TerrainForm({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function createPartner() {
+    if (creatingPartner) return;
+    if (newPartnerName.trim().length < 2 || newPartnerOwner.trim().length < 2 || !newPartnerEmail.includes('@')) {
+      setError('Nouveau partenaire : renseigne le nom du partenaire, le nom du propriétaire et un e-mail valide.');
+      return;
+    }
+    setCreatingPartner(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ partner: PartnerOption }>('/partner-accesses/partners', {
+        method: 'POST',
+        body: JSON.stringify({ partnerName: newPartnerName.trim(), fullName: newPartnerOwner.trim(), email: newPartnerEmail.trim() }),
+      });
+      setPartnerOptions((prev) => [...prev, res.partner]);
+      setPartnerId(res.partner.id);
+      setShowNewPartner(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Création du partenaire impossible.');
+    } finally {
+      setCreatingPartner(false);
+    }
+  }
 
   const hourlyRate = Number.parseInt(price, 10);
   const mapUrl = latitude && longitude ? `https://www.google.com/maps?q=${latitude},${longitude}` : null;
@@ -269,10 +298,26 @@ function TerrainForm({
               <Field label="Partenaire">
                 <select value={partnerId} disabled={editing} onChange={(event) => setPartnerId(event.target.value)} className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:bg-slate-50`}>
                   {!editing && <option value="">Sélectionner un partenaire</option>}
-                  {editing && !partners.some((partner) => partner.id === partnerId) && <option value={partnerId}>{partnerName(terrain?.partner)}</option>}
-                  {partners.map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
+                  {editing && !partnerOptions.some((partner) => partner.id === partnerId) && <option value={partnerId}>{partnerName(terrain?.partner)}</option>}
+                  {partnerOptions.map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
                 </select>
                 {editing && <span className="mt-1 block text-xs text-slate-400">Le rattachement partenaire est protégé après la création.</span>}
+                {!editing && (
+                  <button type="button" onClick={() => setShowNewPartner((v) => !v)} className="mt-1.5 text-xs font-semibold text-[#24883F] hover:underline">
+                    {showNewPartner ? 'Annuler le nouveau partenaire' : '+ Nouveau partenaire'}
+                  </button>
+                )}
+                {!editing && showNewPartner && (
+                  <div className="mt-2 space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+                    <input value={newPartnerName} onChange={(e) => setNewPartnerName(e.target.value)} className={INPUT_CLASS} placeholder="Nom du partenaire (ex. Five Arena SARL)" />
+                    <input value={newPartnerOwner} onChange={(e) => setNewPartnerOwner(e.target.value)} className={INPUT_CLASS} placeholder="Nom du propriétaire" />
+                    <input value={newPartnerEmail} onChange={(e) => setNewPartnerEmail(e.target.value)} className={INPUT_CLASS} placeholder="E-mail du propriétaire (invitation)" type="email" />
+                    <button type="button" onClick={() => void createPartner()} disabled={creatingPartner} className="h-9 w-full rounded-lg bg-[#24883F] text-sm font-bold text-white disabled:opacity-50">
+                      {creatingPartner ? 'Création…' : 'Créer le partenaire'}
+                    </button>
+                    <span className="block text-xs text-slate-400">Le propriétaire reçoit une invitation e-mail pour définir son mot de passe et accéder à l'espace partenaire.</span>
+                  </div>
+                )}
               </Field>
               <Field label="Type de surface">
                 <select value={surface} onChange={(event) => setSurface(event.target.value)} className={INPUT_CLASS}>
@@ -375,7 +420,7 @@ function TerrainForm({
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Partenariat</h2>
-            <dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-slate-500">Commission GBONHI</dt><dd className="font-bold text-slate-700">10%</dd></div><div className="flex justify-between gap-4"><dt className="text-slate-500">Partenaire</dt><dd className="max-w-[55%] text-right font-semibold text-slate-700">{editing ? partnerName(terrain?.partner) : partners.find((partner) => partner.id === partnerId)?.name || '—'}</dd></div></dl>
+            <dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-slate-500">Commission GBONHI</dt><dd className="font-bold text-slate-700">10%</dd></div><div className="flex justify-between gap-4"><dt className="text-slate-500">Partenaire</dt><dd className="max-w-[55%] text-right font-semibold text-slate-700">{editing ? partnerName(terrain?.partner) : partnerOptions.find((partner) => partner.id === partnerId)?.name || '—'}</dd></div></dl>
           </section>
           <section className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-base font-bold text-slate-900">Statut</h2><div className="flex items-center gap-2"><Toggle checked={active} onChange={() => setActive((value) => !value)} /><span className="text-sm font-semibold" style={{ color: active ? '#24883F' : '#64748B' }}>{active ? 'Actif' : 'Inactif'}</span></div></section>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}

@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { UserPayload } from '../../common/types/user-payload.type';
 import { SupabaseService } from '../auth/supabase.service';
 import type { CreatePartnerAccessDto } from './dto/create-partner-access.dto';
+import type { CreatePartnerDto } from './dto/create-partner.dto';
 import type { CreatePartnerManagerDto } from './dto/create-partner-manager.dto';
 
 const ACCESS_STATUSES = ['INVITED', 'ACTIVE', 'SUSPENDED', 'REVOKED'] as const;
@@ -219,6 +220,82 @@ export class PartnerAccessService {
     });
 
     return { ...access, invitationSent };
+  }
+
+  /**
+   * Crée un NOUVEAU partenaire (entité exploitante) avec son premier accès
+   * propriétaire. Le partenaire est porté par le profil du propriétaire
+   * (rôle partner, nom = nom du partenaire) ; l'accès OWNER pointe sur
+   * lui-même. Les terrains peuvent ensuite lui être rattachés, et d'autres
+   * accès (gérants) ajoutés via create().
+   */
+  async createPartner(dto: CreatePartnerDto, actor: UserPayload) {
+    const email = dto.email.trim().toLowerCase();
+    let authUser = await this.findAuthUserByEmail(email);
+    let invitationSent = false;
+
+    if (!authUser) {
+      const { data, error } = await this.supabase.client.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: dto.fullName.trim() },
+      });
+      if (error || !data.user) {
+        throw new ServiceUnavailableException('Impossible d’envoyer l’invitation partenaire. Réessaie dans quelques instants.');
+      }
+      authUser = data.user;
+      invitationSent = true;
+    }
+
+    const existingAccess = await this.prisma.partnerAccess.findUnique({
+      where: { partner_id_user_id: { partner_id: authUser.id, user_id: authUser.id } },
+      select: { id: true, status: true },
+    });
+    if (existingAccess && existingAccess.status !== 'REVOKED') {
+      throw new ConflictException('Ce compte est déjà propriétaire d’un partenaire');
+    }
+
+    await this.prisma.profile.upsert({
+      where: { id: authUser.id },
+      create: {
+        id: authUser.id,
+        full_name: dto.partnerName.trim(),
+        role: 'partner',
+      },
+      update: {
+        full_name: dto.partnerName.trim(),
+        role: 'partner',
+        updated_at: new Date(),
+      },
+    });
+
+    const now = new Date();
+    const status: AccessStatus = invitationSent ? 'INVITED' : 'ACTIVE';
+    const access = await this.prisma.partnerAccess.upsert({
+      where: { partner_id_user_id: { partner_id: authUser.id, user_id: authUser.id } },
+      create: {
+        partner_id: authUser.id,
+        user_id: authUser.id,
+        email,
+        role: 'OWNER',
+        status,
+        invited_by_id: actor.id,
+        invited_at: now,
+        accepted_at: invitationSent ? null : now,
+      },
+      update: {
+        email,
+        role: 'OWNER',
+        status,
+        invited_by_id: actor.id,
+        invited_at: now,
+        accepted_at: invitationSent ? null : now,
+        suspended_at: null,
+        revoked_at: null,
+        updated_at: now,
+      },
+      include: { partner: { select: { id: true, full_name: true, username: true } }, user: { select: { id: true, full_name: true, username: true } } },
+    });
+
+    return { ...access, invitationSent, partner: { id: authUser.id, name: dto.partnerName.trim(), terrains: [] } };
   }
 
   async updateStatus(id: string, status: 'ACTIVE' | 'SUSPENDED') {
