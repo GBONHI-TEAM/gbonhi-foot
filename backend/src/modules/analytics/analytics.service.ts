@@ -65,7 +65,11 @@ export class AnalyticsService {
         madeReservation: journeys.filter((journey) => journey.reservationCount > 0).length,
       },
       sessions: {
-        total: count('LOGIN'),
+        // Total = somme des sessions par mode : les LOGIN ne sont émis qu'à
+        // la connexion complète, alors que MODE_SELECTED l'est à chaque
+        // entrée dans l'app — compter les LOGIN donnait un total à 0
+        // incohérent avec les sessions par mode (et un donut vide).
+        total: count('MODE_SELECTED', 'leagues') + count('MODE_SELECTED', 'reservation'),
         leagues: count('MODE_SELECTED', 'leagues'),
         reservation: count('MODE_SELECTED', 'reservation'),
       },
