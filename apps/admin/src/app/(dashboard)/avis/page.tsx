@@ -85,7 +85,7 @@ export default function AvisPage() {
       </div>
 
       <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-        💡 « À modérer » rassemble les avis à note basse. L’approbation ou le rejet sera relié à la modération serveur dès son activation.
+        « À modérer » rassemble les avis à note basse, à vérifier en priorité.
       </div>
 
       {!loaded ? <div className="rounded-xl border border-gray-100 bg-white py-20 text-center text-sm text-gray-400">Chargement…</div> : filtered.length === 0 ? (
