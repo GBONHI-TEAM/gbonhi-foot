@@ -50,18 +50,22 @@ function MetricCard({ label, value, note, emphasis, color }: { label: string; va
   </article>;
 }
 
-function BarChart({ reservations }: { reservations: Reservation[] }) {
+function BarChart({ reservations, from, to }: { reservations: Reservation[]; from: string; to: string }) {
   const values = useMemo(() => {
+    const end = to ? new Date(`${to}T23:59:59`) : new Date();
+    const start = from ? new Date(`${from}T00:00:00`) : new Date(end.getTime() - 29 * 86_400_000);
+    const span = Math.max(1, end.getTime() - start.getTime());
+    const bucketMs = span / 6;
     const days = Array.from({ length: 6 }, (_, index) => {
-      const date = new Date(); date.setDate(date.getDate() - (5 - index) * 5);
+      const date = new Date(start.getTime() + index * bucketMs);
       return { timestamp: date.getTime(), label: date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }), value: 0 };
     });
     reservations.filter((reservation) => isPaid(reservation.status)).forEach((reservation) => {
-      const index = Math.max(0, Math.min(5, Math.floor((new Date(reservation.reservation_date).getTime() - days[0].timestamp) / 432_000_000)));
+      const index = Math.max(0, Math.min(5, Math.floor((new Date(reservation.reservation_date).getTime() - start.getTime()) / bucketMs)));
       if (Number.isFinite(index)) days[index].value += reservation.total_price ?? 0;
     });
     return days;
-  }, [reservations]);
+  }, [reservations, from, to]);
   const max = Math.max(1, ...values.map((item) => item.value));
   return <div className="mt-8 flex h-56 items-end justify-between gap-4 px-3">{values.map((item) => <div key={item.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><div className="flex h-[190px] items-end gap-1"><span className="w-5 rounded-t bg-[#24883F]" style={{ height: `${Math.max(8, (item.value / max) * 100)}%` }} /><span className="w-5 rounded-t bg-[#F7921E]" style={{ height: `${Math.max(6, (item.value / max) * 72)}%` }} /></div><span className="text-xs text-slate-400">{item.label}</span></div>)}</div>;
 }
@@ -82,12 +86,19 @@ function CostBreakdown({ costs }: { costs: Cost[] }) {
 export default function FinancePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const summaryQ = useApiQuery<Summary>(['finance-summary'], '/finance/summary');
-  const costsQ = useApiQuery<Cost[]>(['finance-costs'], '/finance/costs');
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const range = from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString()}` : '';
+  const summaryQ = useApiQuery<Summary>(['finance-summary', from, to], `/finance/summary${range}`);
+  const costsQ = useApiQuery<Cost[]>(['finance-costs', from, to], `/finance/costs${range}`);
   const reservationsQ = useApiQuery<Reservation[]>(['finance-reservations'], '/reservations/all');
   const summary = summaryQ.data ?? null;
   const costs = Array.isArray(costsQ.data) ? costsQ.data : [];
-  const reservations = Array.isArray(reservationsQ.data) ? reservationsQ.data : [];
+  const allReservations = Array.isArray(reservationsQ.data) ? reservationsQ.data : [];
+  const reservations = allReservations.filter((reservation) => {
+    const day = reservation.reservation_date?.slice(0, 10) ?? '';
+    return (!from || day >= from) && (!to || day <= to);
+  });
   const loaded = !(summaryQ.isLoading || costsQ.isLoading || reservationsQ.isLoading);
 
   const value = (amount?: number) => loaded && summary ? fcfa(amount ?? 0) : '—';
@@ -101,6 +112,6 @@ export default function FinancePage() {
     <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5"><p className="text-sm text-slate-500">Période active : <strong className="text-slate-800">{period}</strong></p><div className="flex gap-2"><button onClick={() => downloadBlob(createXlsxBlob('Finance', [['Indicateur', 'Valeur'], ...rows]), `${fileName}.xlsx`)} className="inline-flex items-center gap-1 rounded-lg border border-[#24883F] px-3 py-1.5 text-sm font-semibold text-[#24883F]"><Sheet size={15} /> XLSX</button><button onClick={() => downloadBlob(createPdfBlob('Synthèse financière', period, rows), `${fileName}.pdf`)} className="inline-flex items-center gap-1 rounded-lg bg-[#24883F] px-3 py-1.5 text-sm font-semibold text-white"><FileDown size={15} /> PDF</button></div></div>
     <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5"><MetricCard emphasis label="Revenu total" value={value(summary?.ca)} note="Réservations confirmées" /><MetricCard label="Rev. Réservations" value={value(summary?.ca)} note="100% du CA actuel" /><MetricCard label="Rev. Ligues" value="—" note="Flux à raccorder" /><MetricCard label="Rev. Partenaires" value={value(summary?.reverse)} note="Montant à reverser" /><MetricCard label="Marge nette" value={value(summary?.marge)} color={summary && summary.marge < 0 ? '#EF4444' : '#16B978'} note="Commission − coûts" /></section>
     <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2"><MetricCard label="Autres coûts déclarés" value={value(summary?.costs)} /><MetricCard label="Marge nette (après coûts déclarés)" value={value(summary?.marge)} color={summary && summary.marge < 0 ? '#EF4444' : '#16B978'} /></section>
-    <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(360px,0.8fr)]"><article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Revenus Réservations vs Leagues · période</h2><p className="mt-1 text-sm text-slate-400">Les barres vertes reflètent les réservations payées. Les ligues seront visibles lorsque leurs paiements seront consolidés.</p><BarChart reservations={reservations} /></article><article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Coûts</h2><div className="mt-5"><CostBreakdown costs={costs} /></div><button onClick={() => router.push('/finance/couts')} className="mt-7 h-11 w-full rounded-lg bg-[#F7921E] text-sm font-bold text-slate-900">Déclarer des coûts</button></article></section>
+    <section className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(360px,0.8fr)]"><article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Revenus Réservations vs Leagues · période</h2><p className="mt-1 text-sm text-slate-400">Les barres vertes reflètent les réservations payées. Les ligues seront visibles lorsque leurs paiements seront consolidés.</p><BarChart reservations={reservations} from={from} to={to} /></article><article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Coûts</h2><div className="mt-5"><CostBreakdown costs={costs} /></div><button onClick={() => router.push('/finance/couts')} className="mt-7 h-11 w-full rounded-lg bg-[#F7921E] text-sm font-bold text-slate-900">Déclarer des coûts</button></article></section>
   </>;
 }
