@@ -528,6 +528,35 @@ function LeagueFormModal({ leagueId, onClose, onSaved }: { leagueId?: string | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [format, maxTeams, legs, poolCount, qualifiersPerPool]);
 
+
+/**
+ * Normalise une bannière de ligue au format de la carte mobile (1200×480,
+ * ratio 2,5:1 affiché en cover) : fond flouté issu de l'image + image
+ * entière centrée par-dessus. Évite de retravailler chaque visuel à la main.
+ */
+async function normalizeBanner(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const W = 1200; const H = 480;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return file;
+  // Fond : image en cover, floutée et assombrie.
+  const coverScale = Math.max(W / bitmap.width, H / bitmap.height);
+  const cw = bitmap.width * coverScale; const ch = bitmap.height * coverScale;
+  ctx.filter = 'blur(40px) brightness(0.85)';
+  ctx.drawImage(bitmap, (W - cw) / 2, (H - ch) / 2, cw, ch);
+  ctx.filter = 'none';
+  // Premier plan : image entière (contain) avec marge de sécurité.
+  const margin = 40;
+  const fitScale = Math.min((W - margin * 2) / bitmap.width, (H - margin * 2) / bitmap.height);
+  const fw = bitmap.width * fitScale; const fh = bitmap.height * fitScale;
+  ctx.drawImage(bitmap, (W - fw) / 2, (H - fh) / 2, fw, fh);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  if (!blob) return file;
+  return new File([blob], 'banniere.jpg', { type: 'image/jpeg' });
+}
+
   async function uploadBanner(file: File | null) {
     if (!file) return;
     setUploading(true);
@@ -537,10 +566,11 @@ function LeagueFormModal({ leagueId, onClose, onSaved }: { leagueId?: string | n
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth.user?.id;
       if (!uid) { setError('Session expirée. Reconnecte-toi puis réessaie.'); return; }
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      const normalized = await normalizeBanner(file).catch(() => file);
+      const ext = (normalized.name.split('.').pop() || 'jpg').toLowerCase();
       // Chemin préfixé par l'UID (les policies Storage restreignent l'écriture à `<uid>/…`).
       const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error: upErr } = await supabase.storage.from('leagues').upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type || undefined });
+      const { error: upErr } = await supabase.storage.from('leagues').upload(path, normalized, { cacheControl: '3600', upsert: false, contentType: normalized.type || undefined });
       if (upErr) { setError(`Échec de l'envoi de la bannière : ${upErr.message}`); return; }
       const { data } = supabase.storage.from('leagues').getPublicUrl(path);
       if (data?.publicUrl) setBanner(data.publicUrl);
