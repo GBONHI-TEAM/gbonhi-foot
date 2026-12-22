@@ -46,6 +46,10 @@ interface League {
   name: string;
   level: string | null;
   status: LeagueStatus;
+  /** Statut affiché : une ligue active dont la date de fin est passée
+   * s'affiche TERMINÉE, sans changer son statut réel — la clôture
+   * manuelle reste possible via le menu d'actions. */
+  displayStatus: LeagueStatus;
   teams: number;
   max_teams: number;
   prize: string;
@@ -80,11 +84,14 @@ function fmtDate(iso: string) {
 }
 
 function mapLeague(l: ApiLeague): League {
+  const ended = new Date(l.end_date).getTime() < Date.now();
+  const active = ['INSCRIPTIONS_OUVERTES', 'INSCRIPTIONS_CLOSES', 'EN_COURS'].includes(l.status);
   return {
     id: l.id,
     name: l.name,
     level: l.level ?? null,
     status: l.status,
+    displayStatus: ended && active ? 'TERMINÉE' : l.status,
     teams: l._count?.teams ?? 0,
     max_teams: l.max_teams,
     prize: l.prize_info?.trim() ? l.prize_info : '—',
@@ -113,8 +120,8 @@ function LevelBadge({ level }: { level: string | null }) {
 
 const STATUS_TRANSITIONS: Record<string, string[]> = {
   BROUILLON: ['INSCRIPTIONS_OUVERTES'],
-  INSCRIPTIONS_OUVERTES: ['INSCRIPTIONS_CLOSES', 'SUSPENDUE'],
-  INSCRIPTIONS_CLOSES: ['INSCRIPTIONS_OUVERTES', 'EN_COURS', 'SUSPENDUE'],
+  INSCRIPTIONS_OUVERTES: ['INSCRIPTIONS_CLOSES', 'SUSPENDUE', 'TERMINÉE'],
+  INSCRIPTIONS_CLOSES: ['INSCRIPTIONS_OUVERTES', 'EN_COURS', 'SUSPENDUE', 'TERMINÉE'],
   EN_COURS: ['SUSPENDUE', 'TERMINÉE'],
   SUSPENDUE: ['EN_COURS', 'ARCHIVÉE'],
   TERMINÉE: ['ARCHIVÉE'],
@@ -894,9 +901,9 @@ export default function LiguesPage() {
 
   const filtered = leagues.filter((l) => {
     if (activeTab === 'Toutes') return true;
-    if (activeTab === 'Actives') return ['INSCRIPTIONS_OUVERTES', 'EN_COURS', 'INSCRIPTIONS_CLOSES'].includes(l.status);
+    if (activeTab === 'Actives') return ['INSCRIPTIONS_OUVERTES', 'EN_COURS', 'INSCRIPTIONS_CLOSES'].includes(l.displayStatus);
     if (activeTab === 'À venir') return l.status === 'BROUILLON';
-    if (activeTab === 'Terminées') return l.status === 'TERMINÉE';
+    if (activeTab === 'Terminées') return l.displayStatus === 'TERMINÉE';
     if (activeTab === 'Suspendues') return l.status === 'SUSPENDUE';
     return true;
   });
@@ -967,7 +974,7 @@ export default function LiguesPage() {
                 <td className="px-5 py-4 text-gray-700">{league.teams}/{league.max_teams}</td>
                 <td className="px-5 py-4 text-gray-700">{league.prize}</td>
                 <td className="px-5 py-4 text-gray-500">{league.dates}</td>
-                <td className="px-5 py-4"><StatusBadge status={league.status} /></td>
+                <td className="px-5 py-4"><StatusBadge status={league.displayStatus} /></td>
                 <td className="px-5 py-4">
                   <div className="relative flex justify-end">
                     <button
