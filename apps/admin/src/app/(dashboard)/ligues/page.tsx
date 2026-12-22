@@ -214,16 +214,6 @@ const FORMATS: { value: string; label: string }[] = [
   { value: 'league', label: 'Championnat + Play-offs' },
 ];
 
-/** Ajoute des jours à une date ISO (yyyy-mm-dd). */
-function addDaysIso(iso: string, days: number): string {
-  if (!iso) return '';
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
-  d.setDate(d.getDate() + days);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
 
 /**
  * Génère intelligemment le nombre de journées et de matchs par équipe selon
@@ -533,12 +523,10 @@ function LeagueFormModal({ leagueId, onClose, onSaved }: { leagueId?: string | n
   });
   useEffect(() => {
     setMatchesPerTeam(String(schedule.matchesPerTeam));
-    const interval = Math.max(1, parseInt(roundInterval, 10) || 7);
-    if (startDate && schedule.journees > 0) {
-      setEndDate(addDaysIso(startDate, (schedule.journees - 1) * interval));
-    }
+    // La date de fin est saisie manuellement (décision Abraham 22/12) :
+    // plus de calcul automatique depuis le nombre de journées.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [format, maxTeams, legs, poolCount, qualifiersPerPool, roundInterval, startDate]);
+  }, [format, maxTeams, legs, poolCount, qualifiersPerPool]);
 
   async function uploadBanner(file: File | null) {
     if (!file) return;
@@ -712,7 +700,7 @@ function LeagueFormModal({ leagueId, onClose, onSaved }: { leagueId?: string | n
 
           <div className="grid grid-cols-2 gap-6">
             <Field label="Date de début"><input className={INPUT_CLS} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
-            <Field label="Date de fin (auto)"><input className={`${INPUT_CLS} bg-gray-50 text-gray-500`} type="date" value={endDate} readOnly title="Calculée : date de début + (nombre de journées − 1) × écart entre journées" /></Field>
+            <Field label="Date de fin"><input className={INPUT_CLS} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
           </div>
 
           <div className="grid grid-cols-2 gap-6">
