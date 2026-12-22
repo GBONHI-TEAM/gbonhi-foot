@@ -161,7 +161,7 @@ export default function SettingsScreen() {
   function confirmDelete() {
     Alert.alert(
       'Supprimer mon compte',
-      'Cette action est irréversible. Tes réservations, participations et données personnelles seront supprimées. Si tu es partenaire ou organisateur, transfère d’abord tes responsabilités. Continuer ?',
+      'Cette action est irréversible. Tes réservations, participations et données personnelles seront supprimées. Attention : si tu as des inscriptions ou réservations déjà payées, la suppression ne déclenche aucun remboursement automatique — contacte le support avant de supprimer si tu veux demander un remboursement. Si tu es partenaire ou organisateur, transfère d’abord tes responsabilités. Continuer ?',
       [
         { text: 'Annuler', style: 'cancel' },
         { text: 'Supprimer définitivement', style: 'destructive', onPress: performDelete },

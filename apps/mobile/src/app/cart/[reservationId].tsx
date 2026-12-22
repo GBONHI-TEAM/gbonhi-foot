@@ -202,7 +202,7 @@ export default function CartPaymentScreen() {
         },
       });
     } catch (error: unknown) {
-      const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Le paiement a échoué. Réessaie.';
+      const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message ?? (error instanceof Error ? error.message : 'Le paiement a échoué. Réessaie.');
       Alert.alert('Paiement impossible', message);
     } finally {
       setBusy(false);
@@ -293,7 +293,7 @@ export default function CartPaymentScreen() {
         <Text className="text-white/45 text-center text-xs leading-5">
           {selectedMethod === 'cash'
             ? 'Paiement en espèces : la réservation est confirmée, à régler sur place au partenaire.'
-            : 'Paiement Mobile Money en mode simulé pour l’instant (aucun débit réel).'}
+            : 'Paiement Mobile Money sécurisé : tu seras redirigé vers la page de paiement pour valider.'}
         </Text>
       </ScrollView>
     </ScreenBackground>
