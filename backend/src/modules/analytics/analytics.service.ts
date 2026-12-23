@@ -105,7 +105,7 @@ export class AnalyticsService {
       recentReservations,
       recentLeagues,
     ] = await Promise.all([
-      this.prisma.tournament.count({ where: { status: { in: activeLeagueStatuses } } }),
+      this.prisma.tournament.count({ where: { status: { in: activeLeagueStatuses }, OR: [{ end_date: null }, { end_date: { gte: new Date() } }] } }),
       this.prisma.team.count(),
       this.prisma.terrain.count({ where: { is_active: true } }),
       this.prisma.profile.findMany({ where: { created_at: dateRange }, select: { created_at: true } }),
