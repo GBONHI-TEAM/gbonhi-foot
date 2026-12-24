@@ -28,7 +28,10 @@
           "whatsapp",
           "whatsapp"
         ]
-      }
+      },
+      "associatedDomains": [
+        "applinks:api.gbonhifoot.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -49,6 +52,28 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "api.gbonhifoot.com",
+              "pathPrefix": "/join"
+            },
+            {
+              "scheme": "https",
+              "host": "api.gbonhifoot.com",
+              "pathPrefix": "/r"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
@@ -56,7 +81,7 @@
     },
     "plugins": [
       "./plugins/withFmtConstevalFix",
-       "./plugins/withPodsDeploymentTargetFloor",
+      "./plugins/withPodsDeploymentTargetFloor",
       [
         "expo-build-properties",
         {
@@ -66,8 +91,8 @@
             "buildToolsVersion": "36.0.0"
           },
           "ios": {
-      "deploymentTarget": "15.1"
-    }
+            "deploymentTarget": "15.1"
+          }
         }
       ],
       "expo-router",

@@ -32,6 +32,39 @@ export class AppController {
     reply.send(Buffer.from(BRAND_MOTIF_PNG_BASE64, 'base64'));
   }
 
+
+  /** Android App Links : prouve que api.gbonhifoot.com appartient a l'app.
+   * Empreintes SHA-256 (signature Play + cle d'upload) via env, separees par virgules. */
+  @Get('.well-known/assetlinks.json')
+  @Header('Content-Type', 'application/json')
+  assetLinks() {
+    const fingerprints = (process.env.ANDROID_SHA256_FINGERPRINTS ?? '')
+      .split(',').map((f) => f.trim()).filter(Boolean);
+    return [{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'com.gbonhifoot.app',
+        sha256_cert_fingerprints: fingerprints,
+      },
+    }];
+  }
+
+  /** iOS Universal Links. */
+  @Get('.well-known/apple-app-site-association')
+  @Header('Content-Type', 'application/json')
+  appleAppSiteAssociation() {
+    return {
+      applinks: {
+        apps: [],
+        details: [{
+          appID: process.env.IOS_APP_ID ?? 'NL62UBG8A4.com.genius21.gbonhifoot',
+          paths: ['/join', '/join/*', '/r/*'],
+        }],
+      },
+    };
+  }
+
   /**
    * Lien d'invitation d'équipe — page « smart link » HTTPS (cliquable dans
    * WhatsApp/SMS). Tente d'ouvrir l'app, sinon redirige vers le store.
