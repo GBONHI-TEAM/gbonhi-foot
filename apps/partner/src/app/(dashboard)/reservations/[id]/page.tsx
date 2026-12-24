@@ -100,7 +100,7 @@ export default function PartnerReservationDetailPage() {
                 <Field icon={<MapPin size={16} />} label="Terrain" value={`${res.terrain?.name?.trim() || '—'}${res.terrain?.city?.trim() ? ` · ${res.terrain.city}` : ''}`} />
                 <Field icon={<CalendarClock size={16} />} label="Date" value={fmtLongDate(res.reservation_date)} />
                 <Field icon={<Clock size={16} />} label="Créneau" value={heureRange(res.start_hour, res.end_hour)} />
-                <Field icon={<Wallet size={16} />} label="Paiement" value={res.payment?.status ? `${res.payment.status}${res.payment.payment_method ? ` · ${res.payment.payment_method}` : ''}` : '—'} />
+                <Field icon={<Wallet size={16} />} label="Paiement" value={res.payment?.status ? `${({ accepted: 'Accepté', pending: 'En attente', refused: 'Refusé', cancelled: 'Annulé' } as Record<string, string>)[res.payment.status] ?? res.payment.status}${res.payment.payment_method ? ` · ${res.payment.payment_method}` : ''}` : '—'} />
                 {res.notes && <Field icon={<CalendarClock size={16} />} label="Notes" value={res.notes} full />}
                 {res.cancel_reason && <Field icon={<Ban size={16} />} label="Motif d’annulation" value={res.cancel_reason} full />}
               </div>
