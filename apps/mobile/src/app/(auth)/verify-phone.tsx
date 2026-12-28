@@ -106,19 +106,10 @@ export default function VerifyPhoneScreen() {
     }
     setLoading(true);
 
-    // Empêcher qu'un numéro déjà utilisé par un autre compte soit réutilisé.
-    // (Sauté si c'est le numéro déjà associé à CE compte.)
-    try {
-      if (knownPhone) throw new Error('known-phone');
-      const { data } = await apiClient.post<{ phoneExists: boolean }>('/api/v1/auth/check-account', { email, phone: full });
-      if (data.phoneExists) {
-        setLoading(false);
-        Alert.alert('Numéro déjà utilisé', 'Ce numéro est associé à un autre compte. Utilise un autre numéro.');
-        return;
-      }
-    } catch {
-      // check best-effort : on continue si le backend est injoignable.
-    }
+    // Pas de blocage si le numéro appartient à un autre compte : après preuve
+    // OTP, le backend relie l'identité Google/Apple au compte d'origine
+    // (liaison de comptes, décision 28/12) ou refuse proprement si la
+    // liaison est impossible. Le code part donc dans tous les cas.
 
     // Envoi du code par SMS (Orange) — vérification du numéro.
     try {
