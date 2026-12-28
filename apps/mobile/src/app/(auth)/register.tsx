@@ -85,14 +85,12 @@ export default function RegisterScreen() {
       Alert.alert('Champs requis', 'Renseigne prénom, nom et téléphone.');
       return;
     }
-    // L'e-mail sert d'identifiant au compte : il reste requis. Le code de
-    // vérification, lui, part par SMS (voir ci-dessous), comme pour la
-    // connexion par téléphone et la vérification du numéro après Apple/Google.
-    if (!email.trim()) {
-      Alert.alert(
-        'Adresse e-mail requise',
-        'Ton e-mail sert d’identifiant à ton compte. Le code de vérification sera envoyé par SMS sur ton numéro.',
-      );
+    // L'e-mail n'est PAS obligatoire (décision 28/12) : le numéro de
+    // téléphone est l'identifiant, vérifié par code SMS. Si un e-mail est
+    // renseigné, on valide seulement son format.
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && !/^\S+@\S+\.\S+$/.test(cleanEmail)) {
+      Alert.alert('Adresse e-mail invalide', 'Vérifie ton adresse e-mail, ou laisse le champ vide.');
       return;
     }
     setLoading(true);
@@ -102,7 +100,7 @@ export default function RegisterScreen() {
     try {
       const { data } = await apiClient.post<{ emailExists: boolean; phoneExists: boolean }>(
         '/api/v1/auth/check-account',
-        { email, phone },
+        { ...(cleanEmail ? { email: cleanEmail } : {}), phone },
       );
       if (data.emailExists || data.phoneExists) {
         setLoading(false);
@@ -115,17 +113,24 @@ export default function RegisterScreen() {
     }
 
     // Vérification par SMS Orange, SEUL canal de vérification (décision
-    // 24/11 : les SMS Orange sont disponibles et fonctionnels). Aucun repli
-    // sur le code par e-mail : si le SMS est indisponible, on affiche une
-    // erreur explicite et l'utilisateur réessaie. L'e-mail reste
-    // l'identifiant du compte, pas un canal de vérification.
+    // 24/11). Aucun repli sur le code par e-mail : si le SMS est
+    // indisponible, on affiche une erreur explicite et l'utilisateur
+    // réessaie. Sans e-mail, le backend crée un identifiant technique
+    // interne lié au numéro, jamais affiché.
     const fullName = `${prenom} ${nom}`;
     try {
-      await apiClient.post('/api/v1/auth/phone/request-otp', { phone, email, purpose: 'register' });
+      await apiClient.post('/api/v1/auth/phone/request-otp', {
+        phone,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        purpose: 'register',
+      });
       setLoading(false);
       Alert.alert('Code envoyé par SMS', `Saisis le code à 6 chiffres envoyé au ${phone} par SMS.`);
-      await setPendingOtp({ email, phone, channel: 'sms', purpose: 'register' });
-      router.push({ pathname: '/(auth)/otp', params: { email, phone, channel: 'sms', purpose: 'register', fullName } });
+      await setPendingOtp({ ...(cleanEmail ? { email: cleanEmail } : {}), phone, channel: 'sms', purpose: 'register' });
+      router.push({
+        pathname: '/(auth)/otp',
+        params: { ...(cleanEmail ? { email: cleanEmail } : {}), phone, channel: 'sms', purpose: 'register', fullName },
+      });
       return;
     } catch (e: unknown) {
       setLoading(false);
@@ -213,10 +218,10 @@ export default function RegisterScreen() {
               />
             </View>
 
-            {/* E-mail (top 53.3 %) — requis : il sert d'identifiant au compte. */}
+            {/* E-mail (top 53.3 %) — optionnel depuis le 28/12. */}
             <TextInput
               style={[FIELD, { top: '53.2%' }]}
-              placeholder="Adresse e-mail *"
+              placeholder="Adresse e-mail (optionnel)"
               placeholderTextColor={PH_COLOR}
               value={email}
               onChangeText={setEmail}

@@ -9,6 +9,7 @@ import { KB_DONE_ID } from '../components/ui/keyboard-done-bar';
 import { imageThumb } from '../lib/image';
 import { useAuthStore } from '../store/auth.store';
 import { supabase } from '../lib/supabase';
+import { displayEmail } from '../lib/account-email';
 
 const CIV_PHONE = /^\d{8,10}$/;
 
@@ -45,7 +46,8 @@ export default function AccountProfileScreen() {
   const [firstName, setFirstName] = useState(initialName[0] ?? '');
   const [lastName, setLastName] = useState(initialName.slice(1).join(' '));
   const [phone, setPhone] = useState(typeof metadata.phone === 'string' ? metadata.phone.replace(/^\+225/, '') : '');
-  const [email, setEmail] = useState(user?.email ?? '');
+  // Compte sans e-mail réel : l'identifiant technique interne n'est jamais affiché.
+  const [email, setEmail] = useState(displayEmail(user?.email));
   const [photoUri, setPhotoUri] = useState(typeof metadata.photo_url === 'string' ? metadata.photo_url.trim() : '');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -82,8 +84,9 @@ export default function AccountProfileScreen() {
       Alert.alert('Profil incomplet', 'Renseigne ton prénom, ton nom et un numéro ivoirien valide.');
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      Alert.alert('Profil incomplet', 'Renseigne une adresse e-mail valide.');
+    // E-mail optionnel (28/12) : format vérifié seulement s'il est renseigné.
+    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) {
+      Alert.alert('Profil incomplet', 'Renseigne une adresse e-mail valide, ou laisse le champ vide.');
       return;
     }
 
@@ -92,7 +95,7 @@ export default function AccountProfileScreen() {
     const payload: { data: Record<string, string>; email?: string } = {
       data: { full_name: fullName, phone: `+225${phone.replace(/\s/g, '')}`, photo_url: photoUri },
     };
-    if (email.trim().toLowerCase() !== user?.email?.toLowerCase()) payload.email = email.trim();
+    if (email.trim() && email.trim().toLowerCase() !== user?.email?.toLowerCase()) payload.email = email.trim();
 
     const { error } = await supabase.auth.updateUser(payload);
     setSaving(false);
@@ -142,7 +145,7 @@ export default function AccountProfileScreen() {
             <Text className="text-white font-bold mr-3">+225</Text>
             <TextInput value={phone} onChangeText={setPhone} placeholder="Numéro de téléphone *" placeholderTextColor="rgba(255,255,255,0.45)" keyboardType="phone-pad" inputAccessoryViewID={KB_DONE_ID} className="flex-1 text-white text-base" />
           </View>
-          <TextInput value={email} onChangeText={setEmail} placeholder="Adresse e-mail *" placeholderTextColor="rgba(255,255,255,0.45)" keyboardType="email-address" autoCapitalize="none" className="h-14 rounded-input px-4 text-white text-base" style={{ backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }} />
+          <TextInput value={email} onChangeText={setEmail} placeholder="Adresse e-mail (optionnel)" placeholderTextColor="rgba(255,255,255,0.45)" keyboardType="email-address" autoCapitalize="none" className="h-14 rounded-input px-4 text-white text-base" style={{ backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }} />
           <Pressable onPress={saveAccount} disabled={saving} className="h-14 rounded-btn items-center justify-center mt-4" style={{ backgroundColor: '#F7921E', opacity: saving ? 0.6 : 1 }}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text className="text-white font-bold text-base">Enregistrer mon profil</Text>}
           </Pressable>

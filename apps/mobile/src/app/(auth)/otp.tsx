@@ -145,7 +145,9 @@ export default function OtpScreen() {
         return;
       }
       if (isVerifyPhone) {
-        // L'utilisateur est déjà connecté : on enregistre le numéro validé.
+        // L'utilisateur est déjà connecté : on enregistre le numéro validé
+        // et on marque l'OTP de cette session comme vérifié (AuthGate).
+        useAuthStore.getState().setPhoneOtpVerified(true);
         if (phone) {
           await supabase.auth.updateUser({ data: { phone } });
           const { data: sess } = await supabase.auth.getSession();
@@ -160,7 +162,12 @@ export default function OtpScreen() {
           Alert.alert('Connexion impossible', 'Réessaie dans un instant.');
           return;
         }
+        // La session qui va naître vient de ce code SMS : l'AuthGate ne
+        // doit pas redemander un OTP juste après (marqueur consommé au
+        // SIGNED_IN). En cas d'échec, le marqueur est retiré.
+        useAuthStore.getState().expectOtpSession();
         const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+        if (error) useAuthStore.getState().consumeOtpSession();
         if (error) {
           setLoading(false);
           Alert.alert('Connexion impossible', frenchAuthError(error.message));

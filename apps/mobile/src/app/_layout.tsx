@@ -34,6 +34,7 @@ const queryClient = new QueryClient({
 
 function AuthGate() {
   const { session, isLoading, setSession, setLoading } = useAuthStore();
+  const phoneOtpVerified = useAuthStore((s) => s.phoneOtpVerified);
   const authResetting = useAuthStore((s) => s.authResetting);
   const authResetTarget = useAuthStore((s) => s.authResetTarget);
   const { mode, hydrated, startNewAppSession } = useUserModeStore();
@@ -72,6 +73,10 @@ function AuthGate() {
       .then(({ data }) => {
         if (!mounted) return;
         prevUserId.current = data.session?.user?.id ?? null;
+        // Session RESTAURÉE au démarrage : pas de nouvel OTP à chaque
+        // ouverture de l'app (le code n'est redemandé qu'à une vraie
+        // nouvelle connexion).
+        if (data.session) useAuthStore.getState().setPhoneOtpVerified(true);
         setApiAuthSession(data.session);
         setSession(data.session);
         if (data.session) registerForPushNotifications();
@@ -91,6 +96,23 @@ function AuthGate() {
       const newUid = newSession?.user?.id ?? null;
       setApiAuthSession(newSession);
       setSession(newSession);
+      // OTP SMS à chaque NOUVELLE connexion (décision 28/12), quel que soit
+      // le parcours. Session restaurée (INITIAL_SESSION) : vérifiée.
+      // SIGNED_IN avec changement d'utilisateur : non vérifiée, SAUF si la
+      // session vient d'être créée par l'écran OTP lui-même (connexion /
+      // inscription téléphone, code déjà saisi). Déconnexion : réinitialisé.
+      if (event === 'INITIAL_SESSION') {
+        if (newSession) useAuthStore.getState().setPhoneOtpVerified(true);
+      } else if (event === 'SIGNED_OUT' || !newSession) {
+        useAuthStore.getState().setPhoneOtpVerified(false);
+      } else if (
+        event === 'SIGNED_IN' &&
+        prevUserId.current !== undefined &&
+        prevUserId.current !== newUid
+      ) {
+        const fromOtpScreen = useAuthStore.getState().consumeOtpSession();
+        useAuthStore.getState().setPhoneOtpVerified(fromOtpScreen);
+      }
       // `SIGNED_IN` est ré-émis par Supabase au refresh de token et au retour au
       // premier plan, pas seulement à la connexion. On ne réinitialise le mode
       // (→ écran Sélection de mode) que lors d'un CHANGEMENT réel d'utilisateur,
@@ -184,11 +206,13 @@ function AuthGate() {
       return;
     }
 
-    // Vérification obligatoire du numéro : les comptes Apple/Google n'ont pas de
-    // numéro. Tant que `phone` n'est pas renseigné (et vérifié via OTP), on force
-    // l'écran de vérification. Les comptes e-mail ont déjà un numéro → ignorés.
+    // Vérification obligatoire du numéro par OTP SMS à chaque nouvelle
+    // connexion (décision 28/12) : Google/Apple comme téléphone/inscription,
+    // même si le numéro est déjà connu. Tant que le code de CETTE session
+    // n'est pas vérifié (ou que le compte n'a pas de numéro), on force
+    // l'écran de saisie du numéro puis l'OTP.
     const hasPhone = !!(session.user?.user_metadata?.phone as string | undefined)?.trim();
-    if (!hasPhone) {
+    if (!hasPhone || !phoneOtpVerified) {
       if (segments[1] !== 'verify-phone' && segments[1] !== 'otp') router.replace('/(auth)/verify-phone');
       return;
     }
@@ -224,7 +248,7 @@ function AuthGate() {
     // un écran réutilisable (fiche joueur en édition, changement de mode) : sinon
     // « Modifier le profil » / « Modifier ma fiche joueur » rebondiraient vers l'accueil.
     if (inAuth && !onOnboarding) router.replace('/(tabs)');
-  }, [navState?.key, isLoading, hydrated, session, mode, segments, router, pendingDeepRoute, pendingOtp, authResetting, authResetTarget]);
+  }, [navState?.key, isLoading, hydrated, session, mode, segments, router, pendingDeepRoute, pendingOtp, authResetting, authResetTarget, phoneOtpVerified]);
 
   return null;
 }
