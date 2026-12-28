@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@fastify/static": "^9.3.0",
-    "expo": "~57.0.34"
+    "expo": "~57.0.34",
+    "react-native": "0.86.3"
   }
 }
