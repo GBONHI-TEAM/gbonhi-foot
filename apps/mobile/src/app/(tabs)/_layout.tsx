@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import type { ColorValue } from 'react-native';
 import { useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useUserModeStore } from '../../store/user-mode.store';
@@ -32,8 +33,8 @@ export default function TabsLayout() {
 
   const cartCount = pendingReservations.length;
 
-  const icon = (name: React.ComponentProps<typeof Ionicons>['name']) => ({ color }: { color: string }) => (
-    <Ionicons name={name} size={22} color={color} />
+  const icon = (name: React.ComponentProps<typeof Ionicons>['name']) => ({ color }: { color: ColorValue }) => (
+    <Ionicons name={name} size={22} color={String(color)} />
   );
 
   return (

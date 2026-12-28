@@ -38,7 +38,7 @@ function AuthGate() {
   const authResetting = useAuthStore((s) => s.authResetting);
   const authResetTarget = useAuthStore((s) => s.authResetTarget);
   const { mode, hydrated, startNewAppSession } = useUserModeStore();
-  const segments = useSegments();
+  const segments: string[] = useSegments();
   const router = useRouter();
   const [pendingDeepRoute, setPendingDeepRoute] = useState<string | null>(null);
   const [pendingOtp, setPendingOtp] = useState<PendingOtp | null>(null);

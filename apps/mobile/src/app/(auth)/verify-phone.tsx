@@ -27,7 +27,7 @@ export default function VerifyPhoneScreen() {
   // pas de changement de numéro silencieux depuis cet écran.
   const knownPhone =
     typeof user?.user_metadata?.phone === 'string' ? user.user_metadata.phone.trim() : '';
-  const [phone, setPhone] = useState(knownPhone.replace(/^\+225/, ''));
+  const [phone, setPhone] = useState<string>(knownPhone.replace(/^\+225/, ''));
   // Pré-remplissage dès que le numéro connu est disponible (session chargée).
   useEffect(() => {
     if (knownPhone) setPhone((cur) => cur || knownPhone.replace(/^\+225/, ''));

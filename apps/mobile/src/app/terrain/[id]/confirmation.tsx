@@ -61,7 +61,7 @@ export default function ConfirmationPage() {
       // Ces modules natifs ne doivent être chargés que lorsque l'utilisateur
       // télécharge réellement un reçu. Cela laisse notamment la fiche joueur
       // utilisable dans un client Expo qui n'a pas encore été reconstruit.
-      const FileSystem = require('expo-file-system') as typeof import('expo-file-system');
+      const FileSystem = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
       const Sharing = require('expo-sharing') as typeof import('expo-sharing');
       const response = await apiClient.get<ArrayBuffer>(`/api/v1/payments/reservations/${reservationId}/receipt.pdf`, { responseType: 'arraybuffer' });
       if (!FileSystem.documentDirectory) throw new Error('Dossier de téléchargement indisponible');

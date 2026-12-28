@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { User, Session } from '@supabase/supabase-js';
 
 interface AuthState {
@@ -33,7 +33,7 @@ interface AuthState {
   reset: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore: UseBoundStore<StoreApi<AuthState>> = create<AuthState>((set) => ({
   user: null,
   session: null,
   isLoading: true,
