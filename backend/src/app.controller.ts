@@ -120,7 +120,7 @@ export class AppController {
     const deepLink = `gbonhi://${kind}/${encodeURIComponent(id)}`;
     const subtitle = kind === 'match' ? 'Suis ce match en direct sur GBONHI FOOT.' : 'Découvre cette publication sur GBONHI FOOT.';
     return reply.type('text/html').send(
-      this.brandedPage({ title: kind === 'match' ? 'Suivre le match' : 'Voir la publication', subtitle, deepLink }),
+      this.brandedPage({ title: kind === 'match' ? 'Suivre le match' : 'Voir la publication', subtitle, deepLink, autoOpenAndroid: true }),
     );
   }
 
@@ -204,11 +204,11 @@ export class AppController {
   }
 
   /** Page smart-link brandée + redirection store intelligente (iOS/Android). */
-  private brandedPage(opts: { title: string; subtitle: string; deepLink: string; extra?: string; extraCss?: string }): string {
+  private brandedPage(opts: { title: string; subtitle: string; deepLink: string; extra?: string; extraCss?: string; autoOpenAndroid?: boolean }): string {
     const iosUrl = process.env.IOS_APP_STORE_URL?.trim() ?? '';
     const androidUrl = process.env.ANDROID_PLAY_STORE_URL?.trim() ?? '';
     const downloadUrl = process.env.MOBILE_APP_DOWNLOAD_URL?.trim() ?? '';
-    const cfg = JSON.stringify({ deep: opts.deepLink, ios: iosUrl, android: androidUrl, download: downloadUrl });
+    const cfg = JSON.stringify({ deep: opts.deepLink, ios: iosUrl, android: androidUrl, download: downloadUrl, autoOpenAndroid: opts.autoOpenAndroid === true });
 
     return `<!doctype html>
 <html lang="fr">
@@ -268,11 +268,25 @@ export class AppController {
       if (/iphone|ipad|ipod/i.test(ua)) return CFG.ios || CFG.download || '';
       return CFG.download || '';
     }
+    function androidIntent(fallbackUrl) {
+      // Mécanisme Android standard : intent:// + package. Fonctionne aussi sur
+      // Huawei/EMUI et les navigateurs intégrés, qui ignorent souvent le schéma
+      // personnalisé gbonhi:// brut (incident démo 24/12 : bouton bloqué).
+      var path = CFG.deep.replace(/^gbonhi:\/\//, '');
+      return 'intent://' + path + '#Intent;scheme=gbonhi;package=com.gbonhifoot.app;'
+        + (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '')
+        + 'end';
+    }
+    function isAndroid() { return /android/i.test(navigator.userAgent || ''); }
     function openApp() {
-      // On tente uniquement d'ouvrir l'app (schéma profond). PAS de redirection
-      // automatique vers le store : la pop-up iOS « Ouvrir dans Gbonhi Foot ? »
-      // garde la page visible, et un repli minuté enverrait à tort vers
-      // TestFlight/App Store avant même que l'utilisateur ait confirmé.
+      if (isAndroid()) {
+        // App absente : repli store si configuré, sinon page /download.
+        window.location.href = androidIntent(CFG.android || CFG.download || 'https://api.gbonhifoot.com/download');
+        return;
+      }
+      // iOS / autres : schéma profond, pop-up système « Ouvrir dans Gbonhi
+      // Foot ? ». PAS de redirection automatique vers le store : un repli
+      // minuté enverrait à tort vers TestFlight/App Store avant confirmation.
       window.location.href = CFG.deep;
     }
     function downloadApp() {
@@ -280,9 +294,19 @@ export class AppController {
       if (url) { window.location.href = url; }
       else { alert('GBONHI FOOT arrive très bientôt sur l\\'App Store et Google Play !'); }
     }
-    // Tentative d'ouverture automatique à l'arrivée (l'app installée s'ouvre ;
-    // sinon l'utilisateur utilise le bouton « Télécharger l'application »).
-    window.addEventListener('load', function () { setTimeout(openApp, 400); });
+    // Tentative d'ouverture automatique à l'arrivée, liens de contenu /r/*
+    // et Android uniquement. App installée : elle s'ouvre directement. App
+    // absente : le repli intent recharge CETTE page avec ?reste=1 (pas de
+    // boucle, pas de redirection store forcée), boutons visibles. iOS : pas
+    // d'ouverture automatique, le bouton déclenche la pop-up système.
+    window.addEventListener('load', function () {
+      if (!CFG.autoOpenAndroid || !isAndroid()) return;
+      if (/[?&]reste=1(&|$)/.test(window.location.search)) return;
+      setTimeout(function () {
+        var stay = window.location.href.split('#')[0] + (window.location.search ? '&' : '?') + 'reste=1';
+        window.location.href = androidIntent(stay);
+      }, 400);
+    });
   </script>
 </body>
 </html>`;
