@@ -64,6 +64,12 @@ export class LeaguesController {
     return this.leaguesService.registerTeam(id, dto, user);
   }
 
+  @Get(':id/registrations')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'OPERATEUR')
+  listRegistrations(@Param('id') id: string) {
+    return this.leaguesService.listRegistrations(id);
+  }
+
   @Get(':id/my-registration')
   getMyRegistration(@Param('id') id: string, @CurrentUser() user: UserPayload) {
     return this.leaguesService.getMyRegistration(id, user);
