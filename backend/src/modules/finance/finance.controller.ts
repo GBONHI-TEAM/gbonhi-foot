@@ -27,6 +27,11 @@ class CreateCostDto {
   incurred_on?: string;
 }
 
+/**
+ * Déclaration d'un reversement AVEC preuve opérateur (28/12/2026).
+ * Espèces interdites : Mobile Money (Wave/Orange/MTN/Moov) ou virement
+ * bancaire, preuve du transfert obligatoire dans tous les cas.
+ */
 class SettlePartnerDto {
   @IsOptional()
   @IsString()
@@ -36,14 +41,25 @@ class SettlePartnerDto {
   @IsString()
   to?: string;
 
-  @IsOptional()
-  @IsIn(['cash', 'mobile_money', 'bank_transfer', 'other'])
-  method?: string;
+  @IsIn(['wave', 'orange', 'mtn', 'moov', 'bank_transfer'])
+  operator: string;
+
+  @IsString()
+  @MaxLength(80)
+  beneficiary_account: string;
+
+  @IsString()
+  @MaxLength(80)
+  reference: string;
+
+  /** Reçu opérateur encodé en base64 (JPG/PNG/WebP/PDF, 20 Ko à 10 Mo). */
+  @IsString()
+  proof_base64: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  reference?: string;
+  proof_mime?: string;
 
   @IsOptional()
   @IsString()
@@ -51,10 +67,16 @@ class SettlePartnerDto {
   note?: string;
 }
 
+class RejectSettlementDto {
+  @IsString()
+  @MaxLength(300)
+  reason: string;
+}
+
 @ApiTags('Finance')
 @ApiBearerAuth()
 @UseGuards(SupabaseAuthGuard, RolesGuard)
-@Roles('SUPER_ADMIN', 'ADMIN')
+@Roles('SUPER_ADMIN', 'ADMIN', 'FINANCE')
 @Controller('finance')
 export class FinanceController {
   constructor(private readonly finance: FinanceService) {}
@@ -90,13 +112,33 @@ export class FinanceController {
   }
 
   @Post('partners/:partnerId/settle')
-  @ApiOperation({ summary: 'Solder / reverser le montant dû à un partenaire' })
+  @ApiOperation({ summary: 'Déclarer un reversement avec preuve opérateur (statut declared)' })
   settlePartner(
     @Param('partnerId') partnerId: string,
     @Body() dto: SettlePartnerDto,
     @CurrentUser() user: UserPayload,
   ) {
     return this.finance.settlePartner(partnerId, dto, user.id);
+  }
+
+  @Post('settlements/:id/verify')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Vérifier un reversement déclaré (vérificateur ≠ déclarant)' })
+  verifySettlement(@Param('id') id: string, @CurrentUser() user: UserPayload) {
+    return this.finance.verifySettlement(id, user.id);
+  }
+
+  @Post('settlements/:id/reject')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Rejeter un reversement déclaré (motif requis, réservations libérées)' })
+  rejectSettlement(@Param('id') id: string, @Body() dto: RejectSettlementDto, @CurrentUser() user: UserPayload) {
+    return this.finance.rejectSettlement(id, dto.reason, user.id);
+  }
+
+  @Get('settlements/:id/proof')
+  @ApiOperation({ summary: 'URL signée temporaire (5 min) de la preuve opérateur, admin/finance uniquement' })
+  getProof(@Param('id') id: string) {
+    return this.finance.getProofUrl(id);
   }
 
   @Post('costs')

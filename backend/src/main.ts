@@ -14,7 +14,7 @@ async function bootstrap() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const app = (await NestFactory.create(
     AppModule,
-    new FastifyAdapter({ logger: true }) as any,
+    new FastifyAdapter({ logger: true, bodyLimit: 15 * 1024 * 1024 }) as any, // 15 Mo : preuve de reversement en base64
     // rawBody: conserve le corps brut des requêtes (requis pour vérifier la
     // signature des webhooks Wave sur les octets exacts reçus).
     { rawBody: true },

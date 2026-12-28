@@ -4,6 +4,7 @@ export const ADMIN_ROLES = [
   'CONTROLEUR',
   'SUPPORT',
   'OPERATEUR',
+  'FINANCE',
 ] as const;
 
 export type AdminRole = (typeof ADMIN_ROLES)[number];
@@ -29,4 +30,5 @@ export const ROLE_LABELS: Record<AdminRole, string> = {
   CONTROLEUR: 'Contrôleur',
   SUPPORT: 'Support',
   OPERATEUR: 'Opérateur',
+  FINANCE: 'Finance',
 };

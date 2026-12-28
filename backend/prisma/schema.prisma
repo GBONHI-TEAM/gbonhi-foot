@@ -708,6 +708,16 @@ model PartnerSettlement {
   period_to    DateTime? @db.Date
   created_by   String?  @db.Uuid
   created_at   DateTime @default(now()) @db.Timestamptz(6)
+  // Preuve opérateur (28/12/2026) : declared -> verified | rejected.
+  // L'historique pré-chantier reste 'verified' sans preuve rétroactive.
+  status              String    @default("verified")
+  operator            String?
+  beneficiary_account String?
+  proof_path          String?
+  proof_hash          String?
+  verified_by         String?   @db.Uuid
+  verified_at         DateTime? @db.Timestamptz(6)
+  rejected_reason     String?
 
   partner      Profile  @relation(fields: [partner_id], references: [id])
   reservations Reservation[]

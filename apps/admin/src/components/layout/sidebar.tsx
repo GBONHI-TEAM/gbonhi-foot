@@ -37,7 +37,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', icon: LayoutGrid, href: '/tableau-de-bord', roles: ['SUPER_ADMIN', 'ADMIN', 'CONTROLEUR', 'SUPPORT', 'OPERATEUR'] },
   { label: 'KPI', icon: BarChart3, href: '/kpi', roles: ['SUPER_ADMIN', 'ADMIN'] },
-  { label: 'Finance', icon: DollarSign, href: '/finance', roles: ['SUPER_ADMIN', 'ADMIN'] },
+  { label: 'Finance', icon: DollarSign, href: '/finance', roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
   { label: 'Ligues', icon: Trophy, href: '/ligues', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATEUR'] },
   { label: 'Matchs', icon: Target, href: '/matchs', roles: ['SUPER_ADMIN', 'ADMIN', 'CONTROLEUR', 'OPERATEUR'] },
   { label: 'Calendriers', icon: Calendar, href: '/calendriers', roles: ['SUPER_ADMIN', 'ADMIN', 'OPERATEUR'] },
