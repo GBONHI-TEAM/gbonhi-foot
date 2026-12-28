@@ -989,7 +989,7 @@ export default function LiguesPage() {
               <tr key={league.id} className="hover:bg-gray-50 transition">
                 <td className="px-5 py-4 font-semibold text-gray-900">{league.name}</td>
                 <td className="px-5 py-4"><LevelBadge level={league.level} /></td>
-                <td className="px-5 py-4 text-gray-700">{league.teams}/{league.max_teams}</td>
+                <td className="px-5 py-4"><a href={`/ligues/${league.id}/equipes`} className="font-semibold text-[#1E7A3A] underline-offset-2 hover:underline" title="Voir les équipes inscrites">{league.teams}/{league.max_teams} · Équipes inscrites</a></td>
                 <td className="px-5 py-4 text-gray-700">{league.prize}</td>
                 <td className="px-5 py-4 text-gray-500">{league.dates}</td>
                 <td className="px-5 py-4"><StatusBadge status={league.displayStatus} /></td>

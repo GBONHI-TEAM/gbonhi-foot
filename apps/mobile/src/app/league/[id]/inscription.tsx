@@ -46,6 +46,7 @@ export default function InscriptionLeaguePage() {
   const router = useRouter();
   const [league, setLeague] = useState<League | null>(null);
   const [team, setTeam] = useState<MyTeam | null>(null);
+  const [registrableTeams, setRegistrableTeams] = useState<MyTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -69,6 +70,9 @@ export default function InscriptionLeaguePage() {
       // celle déjà inscrite. Un simple membre n'a PAS de `team` inscriptible.
       const registrableTeam = state?.participation?.team ?? state?.teams?.[0] ?? null;
       setTeam(registrableTeam);
+      // Équipes inscriptibles : si plusieurs (staff, capitaine de plusieurs
+      // équipes), l'utilisateur choisit explicitement — jamais teams[0] en silence.
+      setRegistrableTeams(state?.already_registered ? [] : (state?.teams ?? []));
       // Cas non-capitaine : pas de droit d'inscription mais bien dans une équipe.
       setMemberTeam(!registrableTeam && state?.member_team && !state.member_team.is_captain ? state.member_team : null);
       setRegistration(state?.registrations?.[0] ?? null);
@@ -238,6 +242,39 @@ export default function InscriptionLeaguePage() {
             <Text className="text-sm" style={{ color: '#F7921E' }}>Tu n&apos;as pas d&apos;équipe. Crée ou rejoins-en une d&apos;abord.</Text>
           )}
         </View>
+
+        {/* Sélecteur d'équipe : plusieurs équipes inscriptibles (staff…). */}
+        {registrableTeams.length > 1 ? (
+          <View className="rounded-2xl p-4 mb-4" style={{ backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(247,146,30,0.4)' }}>
+            <Text className="text-white font-bold text-base mb-1">Quelle équipe inscrire ?</Text>
+            <Text className="text-xs mb-3" style={{ color: 'rgba(255,255,255,0.55)' }}>
+              Tu peux inscrire plusieurs équipes : choisis celle qui participera à cette ligue.
+            </Text>
+            {registrableTeams.map((t) => {
+              const active = team?.id === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setTeam(t)}
+                  className="flex-row items-center gap-3 rounded-btn p-3 mb-2.5"
+                  style={{ borderWidth: 1.5, borderColor: active ? '#F7921E' : 'rgba(255,255,255,0.12)', backgroundColor: active ? 'rgba(247,146,30,0.08)' : 'rgba(255,255,255,0.04)' }}
+                >
+                  <View className="w-11 h-11 rounded-xl items-center justify-center overflow-hidden" style={{ backgroundColor: t.primary_color?.trim() || '#1E7A3A' }}>
+                    {t.logo_url?.trim() ? (
+                      <RemoteImage uri={imageThumb(t.logo_url, 120)} contentFit="cover" style={{ width: '100%', height: '100%' }} />
+                    ) : (
+                      <Text className="text-white font-black text-sm">{initials(t.name)}</Text>
+                    )}
+                  </View>
+                  <Text className="flex-1 text-white font-bold text-base">{t.name}</Text>
+                  <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: active ? '#F7921E' : 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' }}>
+                    {active ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: '#F7921E' }} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
         {/* Non-capitaine : explication claire, pas de paiement possible. */}
         {!team && memberTeam ? (

@@ -366,6 +366,56 @@ export class LeaguesService {
     };
   }
 
+  /** Liste admin des équipes inscrites à une ligue, avec leur paiement. */
+  async listRegistrations(leagueId: string) {
+    const league = await this.prisma.tournament.findUnique({
+      where: { id: leagueId },
+      select: { id: true, name: true, max_teams: true },
+    });
+    if (!league) throw new NotFoundException('Ligue introuvable');
+    const rows = await this.prisma.tournamentTeam.findMany({
+      where: { tournament_id: leagueId },
+      include: {
+        team: { select: { id: true, name: true, logo_url: true, primary_color: true } },
+        league_payment: {
+          select: {
+            amount: true, currency: true, status: true, payment_method: true,
+            transaction_id: true, provider_data: true, created_at: true,
+            user: { select: { full_name: true } },
+          },
+        },
+      },
+      orderBy: { registration_at: 'asc' },
+    });
+    return {
+      league,
+      registrations: rows.map((r) => {
+        const pd = r.league_payment?.provider_data;
+        const provider = pd && typeof pd === 'object' && !Array.isArray(pd) && typeof (pd as { provider?: unknown }).provider === 'string'
+          ? ((pd as { provider: string }).provider)
+          : null;
+        return {
+          id: r.id,
+          team: r.team,
+          status: r.status,
+          registrationAt: r.registration_at.toISOString(),
+          payment: r.league_payment
+            ? {
+                amount: r.league_payment.amount,
+                currency: r.league_payment.currency,
+                status: r.league_payment.status,
+                method: r.league_payment.payment_method,
+                transactionId: r.league_payment.transaction_id,
+                provider,
+                paidAt: r.league_payment.created_at.toISOString(),
+              }
+            : null,
+          registeredBy: r.league_payment?.user?.full_name ?? null,
+        };
+      }),
+    };
+  }
+
   async registerTeam(leagueId: string, dto: RegisterTeamDto, user: UserPayload) {
     // Cette ancienne route est conservée pour compatibilité mais ne doit plus
     // créer d'inscription seule : le checkout crée paiement + inscription dans
