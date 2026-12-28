@@ -352,6 +352,7 @@ export class MatchesService {
         round: dto.round,
         venue: dto.venue,
         referee_id: dto.referee_id,
+        referee_name: dto.referee_name?.trim() || null,
         status: dto.status ?? 'PROGRAMMÉ',
       },
       include: MATCH_INCLUDE,
@@ -380,6 +381,7 @@ export class MatchesService {
         ...(dto.round !== undefined ? { round: dto.round } : {}),
         ...(dto.venue !== undefined ? { venue: dto.venue } : {}),
         ...(dto.referee_id !== undefined ? { referee_id: dto.referee_id } : {}),
+        ...(dto.referee_name !== undefined ? { referee_name: dto.referee_name?.trim() || null } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         updated_at: new Date(),
       },
@@ -720,6 +722,7 @@ export class MatchesService {
 
   async getControl(id: string, user: UserPayload): Promise<{
     controller_name: string | null;
+    referee_name: string | null;
     phase: string | null;
     status: string;
     is_paused: boolean;
@@ -730,13 +733,14 @@ export class MatchesService {
     const rows = await this.prisma.$queryRaw<
       {
         controller_name: string | null;
+        referee_name: string | null;
         phase: string | null;
         status: string;
         is_paused: boolean;
         added_time_first: number | null;
         added_time_second: number | null;
       }[]
-    >`SELECT controller_name, phase, status, is_paused, added_time_first, added_time_second FROM matches WHERE id = ${id}::uuid`;
+    >`SELECT controller_name, referee_name, phase, status, is_paused, added_time_first, added_time_second FROM matches WHERE id = ${id}::uuid`;
     return rows[0];
   }
 
@@ -783,6 +787,25 @@ export class MatchesService {
       UPDATE matches SET controller_name = ${name}, updated_at = now() WHERE id = ${id}::uuid
     `;
     return { controller_name: name };
+  }
+
+  /**
+   * Inscrit l'ARBITRE DE TERRAIN (nom libre) : ce n'est pas le contrôleur.
+   * Le contrôleur désigné note les faits de match ; l'arbitre officie sur le
+   * terrain. Admins/opérateurs libres, contrôleur limité à SON match.
+   */
+  async setRefereeName(id: string, refereeName: string | null, user: UserPayload) {
+    const role = (user.role ?? '').toUpperCase();
+    if (role === 'CONTROLEUR') {
+      await this.assertControlAuthority(id, user);
+    } else {
+      await this.ensureExists(id);
+    }
+    const name = refereeName?.trim() || null;
+    await this.prisma.$executeRaw`
+      UPDATE matches SET referee_name = ${name}, updated_at = now() WHERE id = ${id}::uuid
+    `;
+    return { referee_name: name };
   }
 
   // Phases autorisées → effet éventuel sur le statut du match.

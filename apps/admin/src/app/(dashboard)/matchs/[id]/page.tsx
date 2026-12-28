@@ -6,6 +6,7 @@ import { ArrowLeft, MapPin, User, Radio } from 'lucide-react';
 import { Header } from '../../../../components/layout/header';
 import { PlayerProfileDrawer } from '../../../../components/players/player-profile-drawer';
 import { useApiQuery } from '../../../../lib/use-api-query';
+import { apiFetch } from '../../../../lib/api';
 
 type MatchStatus =
   | 'PROGRAMMÉ'
@@ -65,6 +66,7 @@ interface ApiMatch {
   venue?: string | null;
   tournament?: { id: string; name: string } | null;
   referee?: { id: string; full_name: string } | null;
+  referee_name?: string | null;
   events?: MatchEvent[];
   squads?: { home: SquadMember[]; away: SquadMember[] };
 }
@@ -124,6 +126,9 @@ export default function MatchDetailPage() {
   const matchQuery = useApiQuery<ApiMatch>(['match', matchId ?? ''], `/matches/${matchId}`, { enabled: !!matchId });
   const match = matchQuery.data ?? null;
   const loading = matchQuery.isLoading;
+  const [refereeName, setRefereeName] = useState<string | null>(null);
+  const [savingReferee, setSavingReferee] = useState(false);
+  const [refereeSaved, setRefereeSaved] = useState(false);
   const [selectedPlayer, setSelectedPlayer] = useState<{ id: string; teamName: string; jersey: number | null } | null>(null);
 
   const events = useMemo(
@@ -228,9 +233,44 @@ export default function MatchDetailPage() {
 
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
             <h3 className="font-bold text-[15px] text-gray-900 mb-2 flex items-center gap-2">
-              <User size={16} className="text-gray-500" /> Arbitrage
+              <User size={16} className="text-gray-500" /> Contrôleur
             </h3>
             <p className="text-sm text-gray-700">{match.referee?.full_name ?? 'Non affecté'}</p>
+            <p className="text-xs text-gray-400 mt-1">Note les faits de match (saisie live).</p>
+            <label className="block text-xs font-semibold text-gray-500 mt-4 mb-1" htmlFor="referee-name">
+              Arbitre (terrain)
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="referee-name"
+                className="h-10 flex-1 min-w-0 rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-[#24883F]"
+                placeholder="Nom de l'arbitre sur le terrain"
+                value={refereeName ?? match.referee_name ?? ''}
+                onChange={(e) => { setRefereeName(e.target.value); setRefereeSaved(false); }}
+              />
+              <button
+                type="button"
+                disabled={savingReferee}
+                onClick={async () => {
+                  setSavingReferee(true);
+                  try {
+                    await apiFetch(`/matches/${match.id}/referee-name`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ referee_name: (refereeName ?? match.referee_name ?? '').trim() || null }),
+                    });
+                    setRefereeSaved(true);
+                    await matchQuery.refetch();
+                  } finally {
+                    setSavingReferee(false);
+                  }
+                }}
+                className="h-10 px-4 rounded-lg text-sm font-bold text-white disabled:opacity-50"
+                style={{ backgroundColor: '#1E7A3A' }}
+              >
+                {savingReferee ? '…' : 'Enregistrer'}
+              </button>
+            </div>
+            {refereeSaved ? <p className="text-xs mt-2" style={{ color: '#1E7A3A' }}>Arbitre enregistré.</p> : null}
           </div>
 
           {canLive && (

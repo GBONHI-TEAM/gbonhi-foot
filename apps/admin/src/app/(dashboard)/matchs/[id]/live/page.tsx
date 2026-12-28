@@ -69,6 +69,7 @@ const EVENT_META: Record<EventType, { icon: string; label: string; color: string
 
 interface Control {
   controller_name: string | null;
+  referee_name?: string | null;
   phase: string | null;
   status: string;
   is_paused: boolean;
@@ -388,6 +389,8 @@ export default function MatchLivePage() {
   const [modalType, setModalType] = useState<EventType | null>(null);
   const [busy, setBusy] = useState(false);
   const [control, setControl] = useState<Control | null>(null);
+  const [refereeName, setRefereeName] = useState<string | null>(null);
+  const [savingReferee, setSavingReferee] = useState(false);
 
   const load = useCallback(async () => {
     if (!matchId) return;
@@ -412,6 +415,24 @@ export default function MatchLivePage() {
     await apiFetch(`/matches/${matchId}/controller`, { method: 'PATCH' });
     await load();
   }, [matchId, load]);
+
+  // Arbitre de terrain (nom libre) : le contrôleur l'inscrit, il ne se
+  // confond pas avec le contrôleur qui note les faits de match.
+  async function saveRefereeName() {
+    if (!matchId) return;
+    setSavingReferee(true);
+    try {
+      await apiFetch(`/matches/${matchId}/referee-name`, {
+        method: 'PATCH',
+        body: JSON.stringify({ referee_name: (refereeName ?? control?.referee_name ?? '').trim() || null }),
+      });
+      await load();
+    } catch {
+      /* ignore */
+    } finally {
+      setSavingReferee(false);
+    }
+  }
 
   async function setPhase(phase: string) {
     if (!matchId) return;
@@ -638,6 +659,7 @@ export default function MatchLivePage() {
           <p className="text-[13px] font-semibold text-gray-500">Déroulement du match</p>
           <span className="text-xs text-gray-500 flex items-center gap-2">
             {control?.controller_name ? <span>Contrôleur : {control.controller_name}</span> : null}
+            {control?.referee_name ? <span>· Arbitre : {control.referee_name}</span> : null}
             {control?.phase ? <span>· Phase : {PHASE_LABEL[control.phase] ?? control.phase}</span> : null}
             {control?.is_paused ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>
@@ -645,6 +667,28 @@ export default function MatchLivePage() {
               </span>
             ) : null}
           </span>
+        </div>
+
+        {/* Arbitre de terrain : inscrit par le contrôleur */}
+        <div className="flex items-end gap-2 mb-4">
+          <label className="flex-1 min-w-0">
+            <span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Arbitre (terrain)</span>
+            <input
+              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-[#24883F]"
+              placeholder="Nom de l'arbitre sur le terrain"
+              value={refereeName ?? control?.referee_name ?? ''}
+              onChange={(e) => setRefereeName(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={savingReferee}
+            onClick={saveRefereeName}
+            className="h-10 px-4 rounded-lg text-sm font-bold text-white disabled:opacity-50"
+            style={{ backgroundColor: '#1E7A3A' }}
+          >
+            {savingReferee ? '…' : 'Enregistrer'}
+          </button>
         </div>
 
         {/* Progression linéaire */}
