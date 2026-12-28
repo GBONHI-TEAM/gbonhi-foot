@@ -45,6 +45,12 @@ class SetAddedTimeDto {
   minutes?: number;
 }
 
+class SetRefereeNameDto {
+  @IsOptional()
+  @IsString()
+  referee_name?: string | null;
+}
+
 class AutoAssignControllersDto {
   @IsUUID()
   tournament_id: string;
@@ -145,6 +151,14 @@ export class MatchesController {
   @Roles('SUPER_ADMIN', 'CONTROLEUR')
   setController(@Param('id') id: string, @CurrentUser() user: UserPayload) {
     return this.matchesService.setController(id, user);
+  }
+
+  // Arbitre de TERRAIN (nom libre) : inscrit par le contrôleur désigné
+  // (qui note les faits de match) ou par un admin/opérateur.
+  @Patch(':id/referee-name')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'OPERATEUR', 'CONTROLEUR')
+  setRefereeName(@Param('id') id: string, @Body() dto: SetRefereeNameDto, @CurrentUser() user: UserPayload) {
+    return this.matchesService.setRefereeName(id, dto.referee_name ?? null, user);
   }
 
   @Patch(':id/phase')

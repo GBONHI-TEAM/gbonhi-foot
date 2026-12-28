@@ -370,6 +370,7 @@ model Match {
   home_source   String?   // Provenance équipe dom. avant qualif (ex. "W:quarts#0" = vainqueur quart 0)
   away_source   String?   // Provenance équipe ext. avant qualif
   referee_id    String?   @db.Uuid
+  referee_name  String?   // Arbitre de terrain (nom libre, inscrit par le contrôleur)
   created_at    DateTime  @default(now()) @db.Timestamptz(6)
   updated_at    DateTime  @default(now()) @db.Timestamptz(6)
 

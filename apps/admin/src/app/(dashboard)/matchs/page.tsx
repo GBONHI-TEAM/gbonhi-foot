@@ -138,7 +138,7 @@ function MatchCard({ m }: { m: ApiMatch }) {
         <span className="font-bold text-gray-900 flex-1 min-w-0 truncate">{m.away_team?.name ?? '—'}</span>
       </div>
 
-      {/* Pied : lieu / arbitre + actions */}
+      {/* Pied : lieu / contrôleur + actions */}
       <div className="flex items-center justify-between px-5 py-3.5 border-t border-gray-50 bg-gray-50/40">
         <div className="flex items-center gap-4 text-xs text-gray-500 min-w-0">
           <span className="flex items-center gap-1 min-w-0 truncate">
@@ -151,7 +151,7 @@ function MatchCard({ m }: { m: ApiMatch }) {
               <span className="truncate">{m.referee.full_name}</span>
             </span>
           ) : (
-            <span className="text-gray-400">Arbitre non affecté</span>
+            <span className="text-gray-400">Contrôleur non affecté</span>
           )}
           <span className="text-gray-400 whitespace-nowrap">{fmtDate(m.scheduled_at)} · {fmtTime(m.scheduled_at)}</span>
         </div>

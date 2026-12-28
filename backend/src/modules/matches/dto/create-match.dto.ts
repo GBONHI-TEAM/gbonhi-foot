@@ -32,6 +32,10 @@ export class CreateMatchDto {
   referee_id?: string;
 
   @IsOptional()
+  @IsString()
+  referee_name?: string;
+
+  @IsOptional()
   @IsIn(['PROGRAMMÉ', 'PUBLIÉ', 'EN_COURS', 'TERMINÉ', 'VALIDÉ', 'REPORTÉ', 'ANNULÉ'])
   status?: string;
 }
