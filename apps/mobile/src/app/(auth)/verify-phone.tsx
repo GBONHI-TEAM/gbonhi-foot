@@ -6,19 +6,32 @@ import { apiClient } from '../../lib/api';
 import { useAuthStore } from '../../store/auth.store';
 import { KB_DONE_ID } from '../../components/ui/keyboard-done-bar';
 import { setPendingOtp, clearPendingOtp, clearPendingDeepRoute } from '../../lib/pending-flow';
+import { displayEmail } from '../../lib/account-email';
 
 const CIV_PHONE = /^\d{8,10}$/;
 
 /**
- * Vérification du numéro pour les comptes créés via Apple / Google (qui ne
- * fournissent pas de numéro). Étape obligatoire avant d'accéder à l'app.
+ * Vérification du numéro par OTP SMS, obligatoire à CHAQUE nouvelle
+ * connexion (décision 28/12), quel que soit le parcours — y compris
+ * Google/Apple avec un numéro déjà connu (pré-rempli, mais le code est
+ * redemandé). Étape obligatoire avant d'accéder à l'app.
  * Le code OTP est envoyé par SMS (Orange, via notre API).
  */
 export default function VerifyPhoneScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const email = user?.email ?? '';
-  const [phone, setPhone] = useState('');
+  const shownEmail = displayEmail(email);
+  // Numéro déjà associé au compte (reconnexion Google/Apple) : pré-rempli,
+  // mais le code SMS est quand même redemandé. Un autre numéro est refusé :
+  // pas de changement de numéro silencieux depuis cet écran.
+  const knownPhone =
+    typeof user?.user_metadata?.phone === 'string' ? user.user_metadata.phone.trim() : '';
+  const [phone, setPhone] = useState(knownPhone.replace(/^\+225/, ''));
+  // Pré-remplissage dès que le numéro connu est disponible (session chargée).
+  useEffect(() => {
+    if (knownPhone) setPhone((cur) => cur || knownPhone.replace(/^\+225/, ''));
+  }, [knownPhone]);
   const [loading, setLoading] = useState(false);
 
   // Validation de la session au montage : si le compte a été supprimé côté
@@ -84,10 +97,19 @@ export default function VerifyPhoneScreen() {
       return;
     }
     const full = `+225${raw}`;
+    if (knownPhone && full !== knownPhone) {
+      Alert.alert(
+        'Numéro différent',
+        'Ce numéro ne correspond pas à celui de ton compte. Saisis le numéro associé à ton compte pour recevoir le code.',
+      );
+      return;
+    }
     setLoading(true);
 
     // Empêcher qu'un numéro déjà utilisé par un autre compte soit réutilisé.
+    // (Sauté si c'est le numéro déjà associé à CE compte.)
     try {
+      if (knownPhone) throw new Error('known-phone');
       const { data } = await apiClient.post<{ phoneExists: boolean }>('/api/v1/auth/check-account', { email, phone: full });
       if (data.phoneExists) {
         setLoading(false);
@@ -135,7 +157,9 @@ export default function VerifyPhoneScreen() {
 
           <Text className="text-white text-3xl font-black text-center mb-2">Vérifie ton numéro</Text>
           <Text className="text-white/60 text-center leading-5 mb-8">
-            Ton compte a été créé avec {email ? email : 'ton fournisseur'}. Ajoute et vérifie ton numéro de téléphone pour continuer.
+            {knownPhone
+              ? 'Pour ta sécurité, confirme ton numéro de téléphone : un code de vérification te sera envoyé par SMS.'
+              : `Ton compte a été créé avec ${shownEmail ? shownEmail : 'ton fournisseur'}. Ajoute et vérifie ton numéro de téléphone pour continuer.`}
           </Text>
 
           <View className="h-14 rounded-input px-4 flex-row items-center mb-4" style={{ backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>

@@ -80,6 +80,8 @@ export class AuthController {
   ): Promise<{ emailExists: boolean; phoneExists: boolean }> {
     const email = (body.email ?? '').trim().toLowerCase();
     const phone = (body.phone ?? '').trim();
+    // Compte sans e-mail réel : identifiant technique dérivé du numéro.
+    const technicalEmail = phone ? `${phone.replace(/\D/g, '')}@phone.gbonhifoot.app` : '';
 
     const rows = await this.prisma.$queryRaw<
       { email: string | null; phone: string | null }[]
@@ -88,11 +90,18 @@ export class AuthController {
       FROM auth.users
       WHERE (${email} <> '' AND lower(email) = ${email})
          OR (${phone} <> '' AND raw_user_meta_data->>'phone' = ${phone})
+         OR (${technicalEmail} <> '' AND lower(email) = ${technicalEmail})
     `;
 
     return {
       emailExists: !!email && rows.some((r) => (r.email ?? '').toLowerCase() === email),
-      phoneExists: !!phone && rows.some((r) => (r.phone ?? '') === phone),
+      phoneExists:
+        !!phone &&
+        rows.some(
+          (r) =>
+            (r.phone ?? '') === phone ||
+            (r.email ?? '').toLowerCase() === technicalEmail,
+        ),
     };
   }
 
@@ -112,7 +121,9 @@ export class AuthController {
       LIMIT 1
     `;
 
-    return { email: rows[0]?.email ?? null };
+    const found = rows[0]?.email ?? null;
+    // Ne jamais exposer l'identifiant technique d'un compte sans e-mail réel.
+    return { email: found && found.toLowerCase().endsWith('@phone.gbonhifoot.app') ? null : found };
   }
 
   // ── Vérification par SMS (Orange) ───────────────────────────────────────────

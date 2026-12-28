@@ -21,8 +21,13 @@ const MAX_ATTEMPTS = 5;
  * Vérification par SMS « maison » (Orange). On génère un code à 6 chiffres,
  * stocké UNIQUEMENT sous forme hachée (HMAC-SHA256) avec expiration, envoyé par
  * SMS. La vérification, en cas de succès pour une inscription/connexion, crée une
- * SESSION Supabase (l'e-mail reste l'identité du compte) sans envoyer d'e-mail :
- * on utilise generateLink et on renvoie le jeton au client, qui appelle verifyOtp.
+ * SESSION Supabase sans envoyer d'e-mail : on utilise generateLink et on renvoie
+ * le jeton au client, qui appelle verifyOtp.
+ *
+ * L'e-mail n'est PAS obligatoire (décision 28/12) : le numéro est
+ * l'identifiant. Sans e-mail fourni, le compte reçoit un identifiant
+ * technique interne déterministe `<chiffres>@phone.gbonhifoot.app`, jamais
+ * affiché à l'utilisateur.
  */
 @Injectable()
 export class PhoneOtpService {
@@ -57,6 +62,11 @@ export class PhoneOtpService {
         .trim()
         .toLowerCase(),
     };
+  }
+
+  /** Identifiant technique interne d'un compte sans e-mail réel. */
+  private technicalEmail(phone: string): string {
+    return `${phone.replace(/\D/g, '')}@phone.gbonhifoot.app`;
   }
 
   private isDemoPhone(phone: string): boolean {
@@ -101,14 +111,25 @@ export class PhoneOtpService {
       throw new HttpException('Patiente quelques secondes avant de redemander un code.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    // Connexion par téléphone : on exige qu'un compte existe (et on mémorise son
-    // e-mail pour ouvrir la session à la vérification). Évite d'envoyer un SMS à
-    // un numéro sans compte.
     let email = input.email?.trim().toLowerCase() || null;
     if (purpose === 'login') {
+      // Connexion par téléphone : on exige qu'un compte existe (et on mémorise
+      // son identifiant pour ouvrir la session à la vérification). Évite
+      // d'envoyer un SMS à un numéro sans compte.
       email = email ?? (await this.resolveEmailByPhone(phone));
       if (!email) {
         throw new BadRequestException('Aucun compte associé à ce numéro. Inscris-toi d’abord.');
+      }
+    }
+    if (purpose === 'register') {
+      // Doublons bloqués AVANT l'envoi du SMS : numéro déjà associé à un
+      // compte, ou e-mail fourni déjà utilisé.
+      const existingByPhone = await this.resolveEmailByPhone(phone);
+      if (existingByPhone) {
+        throw new BadRequestException('Un compte existe déjà avec ce numéro. Connecte-toi.');
+      }
+      if (email && (await this.findAuthUserIdByEmail(email))) {
+        throw new BadRequestException('Un compte existe déjà avec cet e-mail. Connecte-toi.');
       }
     }
 
@@ -194,13 +215,25 @@ export class PhoneOtpService {
       return { verified: true };
     }
 
-    // Inscription / connexion : l'e-mail reste l'identité du compte.
+    // Inscription / connexion. Sans e-mail à l'inscription : identifiant
+    // technique interne dérivé du numéro (jamais affiché).
     let email = (input.email ?? row.email ?? '').trim().toLowerCase();
     if (!email && purpose === 'login') {
       email = (await this.resolveEmailByPhone(phone)) ?? '';
     }
+    if (!email && purpose === 'register') {
+      email = this.technicalEmail(phone);
+    }
     if (!email) {
       throw new BadRequestException('Aucun compte associé. Inscris-toi d’abord.');
+    }
+    if (purpose === 'register') {
+      // Garde anti-doublon à la création (course entre demande et vérif.) :
+      // un numéro déjà associé à un AUTRE identifiant refuse l'inscription.
+      const existingByPhone = await this.resolveEmailByPhone(phone);
+      if (existingByPhone) {
+        throw new BadRequestException('Un compte existe déjà avec ce numéro. Connecte-toi.');
+      }
     }
     const session = await this.issueSession(email, {
       phone,
@@ -229,9 +262,16 @@ export class PhoneOtpService {
         throw new ServiceUnavailableException('Création du compte impossible. Réessaie dans un instant.');
       }
     } else {
-      // Compte existant (connexion) : on met à jour le numéro/nom si fournis.
+      // Compte existant (connexion) : on met à jour le numéro/nom si fournis,
+      // en FUSIONNANT avec les métadonnées existantes (fiche joueur, mode…)
+      // pour ne rien écraser.
       try {
-        await this.supabase.client.auth.admin.updateUserById(existingId, { user_metadata: metadata });
+        const rows = await this.prisma.$queryRaw<{ meta: Record<string, unknown> | null }[]>`
+          SELECT raw_user_meta_data AS meta FROM auth.users WHERE id = ${existingId}::uuid LIMIT 1
+        `;
+        await this.supabase.client.auth.admin.updateUserById(existingId, {
+          user_metadata: { ...(rows[0]?.meta ?? {}), ...metadata },
+        });
       } catch {
         /* best-effort */
       }
@@ -255,13 +295,19 @@ export class PhoneOtpService {
     return rows[0]?.id ?? null;
   }
 
-  /** Retrouve l'e-mail (identité du compte) associé à un numéro vérifié. */
+  /**
+   * Retrouve l'identifiant (e-mail réel ou technique) associé à un numéro
+   * vérifié, via `user_metadata.phone`. Repli : compte sans e-mail réel
+   * dont l'identifiant technique dérive du numéro.
+   */
   private async resolveEmailByPhone(phone: string): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ email: string | null }[]>`
       SELECT email FROM auth.users
       WHERE raw_user_meta_data->>'phone' = ${phone}
       ORDER BY created_at DESC LIMIT 1
     `;
-    return rows[0]?.email?.toLowerCase() ?? null;
+    if (rows[0]?.email) return rows[0].email.toLowerCase();
+    const technical = this.technicalEmail(phone);
+    return (await this.findAuthUserIdByEmail(technical)) ? technical : null;
   }
 }

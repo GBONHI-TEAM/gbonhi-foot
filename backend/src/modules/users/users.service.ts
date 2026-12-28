@@ -463,7 +463,9 @@ export class UsersService {
     try {
       const { data, error } = await this.supabase.client.auth.admin.getUserById(id);
       if (!error && data.user) {
-        email = data.user.email ?? null;
+        const rawEmail = data.user.email ?? null;
+        // Compte sans e-mail réel : identifiant technique jamais affiché.
+        email = rawEmail && rawEmail.toLowerCase().endsWith('@phone.gbonhifoot.app') ? null : rawEmail;
         phone = (data.user.phone || (data.user.user_metadata?.phone as string | undefined)) ?? null;
       }
     } catch {
