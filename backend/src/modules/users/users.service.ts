@@ -127,7 +127,7 @@ export class UsersService {
 
   findAdminMembers() {
     return this.prisma.profile.findMany({
-      where: { role: { in: ['SUPER_ADMIN', 'ADMIN', 'CONTROLEUR', 'SUPPORT', 'OPERATEUR'] } },
+      where: { role: { in: ['SUPER_ADMIN', 'ADMIN', 'CONTROLEUR', 'SUPPORT', 'OPERATEUR', 'FINANCE'] } },
       select: { id: true, full_name: true, username: true, avatar_url: true, role: true, created_at: true, updated_at: true },
       orderBy: [{ role: 'asc' }, { created_at: 'asc' }],
     });

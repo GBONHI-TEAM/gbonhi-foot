@@ -9,13 +9,13 @@ import { useApiQuery } from '../../../lib/use-api-query';
 type Permission = 'full' | 'limited' | 'none';
 
 const MODULES: { label: string; permissions: Record<AdminRole, Permission> }[] = [
-  { label: 'Utilisateurs et support', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'full', OPERATEUR: 'none' } },
-  { label: 'Ligues et calendriers', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'limited', SUPPORT: 'none', OPERATEUR: 'limited' } },
-  { label: 'Matchs et saisie live', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'limited', SUPPORT: 'none', OPERATEUR: 'limited' } },
-  { label: 'Terrains et réservations', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'limited' } },
-  { label: 'Avis et modération', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'limited', OPERATEUR: 'none' } },
-  { label: 'Finance', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'none' } },
-  { label: 'Rôles, accès et audit', permissions: { SUPER_ADMIN: 'full', ADMIN: 'none', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'none' } },
+  { label: 'Utilisateurs et support', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'full', OPERATEUR: 'none', FINANCE: 'none' } },
+  { label: 'Ligues et calendriers', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'limited', SUPPORT: 'none', OPERATEUR: 'limited', FINANCE: 'none' } },
+  { label: 'Matchs et saisie live', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'limited', SUPPORT: 'none', OPERATEUR: 'limited', FINANCE: 'none' } },
+  { label: 'Terrains et réservations', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'limited', FINANCE: 'none' } },
+  { label: 'Avis et modération', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'limited', OPERATEUR: 'none', FINANCE: 'none' } },
+  { label: 'Finance', permissions: { SUPER_ADMIN: 'full', ADMIN: 'full', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'none', FINANCE: 'full' } },
+  { label: 'Rôles, accès et audit', permissions: { SUPER_ADMIN: 'full', ADMIN: 'none', CONTROLEUR: 'none', SUPPORT: 'none', OPERATEUR: 'none', FINANCE: 'none' } },
 ];
 
 function PermissionCell({ value }: { value: Permission }) {
