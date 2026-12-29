@@ -252,7 +252,7 @@ export default function OtpScreen() {
                 width: 40, height: 40, borderRadius: 20,
                 alignItems: 'center', justifyContent: 'center',
                 backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
-                zIndex: 10,
+                zIndex: 10, elevation: 10,
               }}
             >
               <Text style={{ color: '#FFFFFF', fontSize: 22, marginTop: -2 }}>←</Text>

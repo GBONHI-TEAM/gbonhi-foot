@@ -413,7 +413,7 @@ export default function PlayerProfileScreen() {
           <Pressable
             onPress={() => router.back()}
             hitSlop={10}
-            style={{ position: 'absolute', top: 52, left: 20, zIndex: 20, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
+            style={{ position: 'absolute', top: 52, left: 20, zIndex: 20, elevation: 20, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
           >
             <Text style={{ color: '#FFFFFF', fontSize: 22, marginTop: -2 }}>←</Text>
           </Pressable>

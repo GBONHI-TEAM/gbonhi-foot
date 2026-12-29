@@ -135,10 +135,6 @@ export default function VerifyPhoneScreen() {
   return (
     <KeyboardAvoidingView className="flex-1 bg-primary-deep" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ImageBackground source={require('../../../assets/images/kente-tile.png')} resizeMode="repeat" style={{ flex: 1 }} imageStyle={{ opacity: 0.6 }}>
-        {/* Retour / changer de compte (évite de rester bloqué sur cet écran) */}
-        <Pressable onPress={backToRegister} hitSlop={12} style={{ position: 'absolute', top: 56, left: 20, zIndex: 10, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '800' }}>‹</Text>
-        </Pressable>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View className="items-center mb-4">
             <View style={{ shadowColor: '#FFB830', shadowOpacity: 0.7, shadowRadius: 22 }}>
@@ -175,7 +171,18 @@ export default function VerifyPhoneScreen() {
           <Text className="text-white/40 text-center text-xs mt-4 leading-5">
             Un code de vérification te sera envoyé par SMS.
           </Text>
+
+          {/* Sortie évidente si l'utilisateur s'est trompé de compte */}
+          <Pressable onPress={backToRegister} hitSlop={8} accessibilityRole="button" className="items-center mt-6 py-2">
+            <Text className="text-white/70 font-bold text-sm underline">Changer de compte</Text>
+          </Pressable>
         </ScrollView>
+        {/* Retour / changer de compte — APRÈS le ScrollView + elevation :
+            sinon, sur Android, le ScrollView recouvre le bouton et le tap
+            ne répond pas (bug retest 29/12, désinstallation nécessaire). */}
+        <Pressable onPress={backToRegister} hitSlop={12} accessibilityRole="button" accessibilityLabel="Retour" style={{ position: 'absolute', top: 56, left: 20, zIndex: 10, elevation: 10, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}>
+          <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '800' }}>‹</Text>
+        </Pressable>
       </ImageBackground>
     </KeyboardAvoidingView>
   );
