@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { apiClient } from '../lib/api';
 import { useAuthStore } from '../store/auth.store';
 import { clearPendingOtp, clearPendingDeepRoute } from '../lib/pending-flow';
+import { signOutGoogleNative } from '../lib/auth-google';
 import { ScreenBackground } from '../components/ui/screen-background';
 import { AppHeader } from '../components/ui/app-header';
 
@@ -122,6 +123,9 @@ export default function SettingsScreen() {
     useAuthStore.getState().beginAuthReset('/(auth)/login');
     await clearPendingOtp();
     await clearPendingDeepRoute();
+    // Même purge Google native : la prochaine connexion doit pouvoir
+    // choisir un autre compte via le sélecteur.
+    await signOutGoogleNative();
     await supabase.auth.signOut({ scope: 'local' });
     router.replace('/(auth)/login');
   }
@@ -140,6 +144,9 @@ export default function SettingsScreen() {
       useAuthStore.getState().beginAuthReset('/(auth)/login');
       await clearPendingOtp();
       await clearPendingDeepRoute();
+      // Compte supprimé : ne pas laisser le SDK Google reproposer
+      // silencieusement le même e-mail à la prochaine inscription.
+      await signOutGoogleNative();
       await supabase.auth.signOut({ scope: 'local' });
       router.replace('/(auth)/login');
     } catch (e: unknown) {

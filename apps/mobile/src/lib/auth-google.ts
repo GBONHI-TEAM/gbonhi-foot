@@ -72,6 +72,24 @@ function isCancelledResult(result: unknown): boolean {
   return (result as Record<string, unknown>).type === 'cancelled';
 }
 
+/**
+ * Purge la session Google NATIVE (compte courant en cache du SDK).
+ * Sans ça, `GoogleSignin.signIn()` réutilise silencieusement le même compte
+ * sans afficher le sélecteur : impossible de changer d'e-mail après une
+ * erreur de compte (retest Abraham 29/12). À appeler sur toute sortie de
+ * compte volontaire (retour inscription, déconnexion, suppression).
+ * Tolérante : module absent (Expo Go), IDs non configurés ou aucun compte
+ * connecté → ne remonte jamais d'erreur, le flux appelant continue.
+ */
+export async function signOutGoogleNative(): Promise<void> {
+  try {
+    if (!configureGoogleNative()) return;
+    await GoogleSignin.signOut();
+  } catch {
+    // Non bloquant : la session Supabase locale reste la source de vérité.
+  }
+}
+
 /** L'utilisateur a fermé le sélecteur de compte Google : pas d'erreur à afficher. */
 export function isGoogleCancel(e: unknown): boolean {
   return (

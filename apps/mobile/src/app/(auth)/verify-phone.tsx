@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { KB_DONE_ID } from '../../components/ui/keyboard-done-bar';
 import { setPendingOtp, clearPendingOtp, clearPendingDeepRoute } from '../../lib/pending-flow';
 import { displayEmail } from '../../lib/account-email';
+import { signOutGoogleNative } from '../../lib/auth-google';
 
 const CIV_PHONE = /^\d{8,10}$/;
 
@@ -76,6 +77,10 @@ export default function VerifyPhoneScreen() {
             useAuthStore.getState().beginAuthReset('/(auth)/register');
             await clearPendingOtp();
             await clearPendingDeepRoute();
+            // Purge aussi le compte Google natif en cache : sinon le prochain
+            // tap Google réutilise le même e-mail sans sélecteur, et changer
+            // de compte reste impossible (retest Abraham 29/12).
+            await signOutGoogleNative();
             // Effacement LOCAL : la session OAuth à moitié créée peut déjà être
             // invalide (compte supprimé) ; scope 'local' garantit la sortie.
             await supabase.auth.signOut({ scope: 'local' });
