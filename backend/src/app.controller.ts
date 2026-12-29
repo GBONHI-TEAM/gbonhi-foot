@@ -255,7 +255,7 @@ export class AppController {
     <p>${escapeHtml(opts.subtitle)}</p>
     ${opts.extra ?? ''}
     <div class="spacer"></div>
-    <button class="btn" onclick="openApp()">Ouvrir dans l'application</button>
+    <a id="openAppBtn" class="btn" href="${escapeHtml(opts.deepLink)}">Ouvrir dans l'application</a>
     <button class="btn secondary" onclick="downloadApp()">Télécharger l'application</button>
     <p class="hint">Le football amateur commence ici !</p>
   </main>
@@ -273,22 +273,27 @@ export class AppController {
       // Huawei/EMUI et les navigateurs intégrés, qui ignorent souvent le schéma
       // personnalisé gbonhi:// brut (incident démo 24/12 : bouton bloqué).
       var path = CFG.deep.replace(/^gbonhi:\/\//, '');
-      return 'intent://' + path + '#Intent;scheme=gbonhi;package=com.gbonhifoot.app;'
+      return 'intent://' + path + '#Intent;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;scheme=gbonhi;package=com.gbonhifoot.app;'
         + (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '')
         + 'end';
     }
     function isAndroid() { return /android/i.test(navigator.userAgent || ''); }
-    function openApp() {
-      if (isAndroid()) {
-        // App absente : repli store si configuré, sinon page /download.
-        window.location.href = androidIntent(CFG.android || CFG.download || 'https://api.gbonhifoot.com/download');
-        return;
-      }
-      // iOS / autres : schéma profond, pop-up système « Ouvrir dans Gbonhi
-      // Foot ? ». PAS de redirection automatique vers le store : un repli
-      // minuté enverrait à tort vers TestFlight/App Store avant confirmation.
-      window.location.href = CFG.deep;
-    }
+    // Bouton = vrai lien <a> : sur Android on remplace son href par l'URL
+    // intent://, et le tap suit un lien natif. Une navigation intent://
+    // déclenchée en JS (window.location) est ignorée silencieusement par
+    // Chrome Android dans ce contexte : ni l'app ni le fallback ne partent
+    // (bug retest 29/12, bouton sans effet avec l'app preview installée).
+    // Fallback = cette page avec ?reste=1 : app absente, on reste ici avec
+    // les boutons (le store est sur le bouton Télécharger), pas de boucle.
+    // iOS / autres : href = schéma profond, pop-up système « Ouvrir dans
+    // Gbonhi Foot ? », pas de redirection store minutée.
+    (function () {
+      if (!isAndroid()) return;
+      var stay = window.location.href.split('#')[0]
+        + (/[?&]reste=1(&|$)/.test(window.location.search) ? '' : (window.location.search ? '&' : '?') + 'reste=1');
+      var btn = document.getElementById('openAppBtn');
+      if (btn) btn.setAttribute('href', androidIntent(stay));
+    })();
     function downloadApp() {
       var url = storeUrl();
       if (url) { window.location.href = url; }

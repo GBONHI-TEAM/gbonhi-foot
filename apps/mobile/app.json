@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gbonhi Foot",
     "slug": "gbonhi-foot",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "gbonhi",
@@ -80,8 +80,6 @@
       "bundler": "metro"
     },
     "plugins": [
-      "./plugins/withFmtConstevalFix",
-      "./plugins/withPodsDeploymentTargetFloor",
       [
         "expo-build-properties",
         {
@@ -91,7 +89,8 @@
             "buildToolsVersion": "36.0.0"
           },
           "ios": {
-            "deploymentTarget": "15.1"
+            "deploymentTarget": "16.4",
+            "enableSceneSupport": true
           }
         }
       ],

@@ -124,7 +124,7 @@ export default function InscriptionLeaguePage() {
     if (!receiptTeam || !id) return;
     try {
       setDownloading(true);
-      const FileSystem = require('expo-file-system') as typeof import('expo-file-system');
+      const FileSystem = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
       const Sharing = require('expo-sharing') as typeof import('expo-sharing');
       const response = await apiClient.get<ArrayBuffer>(`/api/v1/payments/leagues/${id}/teams/${receiptTeam.id}/receipt.pdf`, { responseType: 'arraybuffer' });
       if (!FileSystem.documentDirectory) throw new Error('Dossier de téléchargement indisponible');
